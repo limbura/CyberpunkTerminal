@@ -9,7 +9,7 @@
 
 #include <Adafruit_ST7735.h>							// TFT Дисплей
 #include <Display_Fonts/Marske20RusEdit22.h>			// Шрифт для TFT дисплея с кириллицей (заранее подготовленный скриптом) - также подправлены ручками символы и их позиции, а $ и & заменены на другие особые
-#include <Display_Fonts/Marske40Rus.h>					// Шрифт для TFT дисплея с кириллицей (заранее подготовленный скриптом) - большой для времени
+#include <Display_Fonts/Marske50RusEdit3.h>				// Шрифт для TFT дисплея с кириллицей (заранее подготовленный скриптом) - большой для времени
 #include "TerminalSettings.h"                           // Настройки дисплея терминала
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -24,7 +24,6 @@ uint16_t 			tftColorText 									= 0;							// Цвет текста диспл
 char* 				tftBalanceUnit									= TFT_BALANCE_UNIT_MONEY;		// Текущая единица измерения баланса в зависимости от стороны восток/запад
 uint16_t 			tftFontHeight 									= 0;							// Типографская высота текущего шрифта
 int16_t 			tftFontBase 									= 0;							// Смещение по вертикали верхней точки текста относительно baseline у текущего шрифта (base)
-uint32_t 			tftTransferAmount 								= 0;							// Текущая вводимая сумма для отображения на экране TRANS_AMOUNT
 
 // Параметры используемых шрифтов
 namespace TftFontsParameters {
@@ -45,18 +44,18 @@ namespace TftScreen {
 		String name = "< INIT >";						// Имя пользователя для отображения
 		int32_t balance = -1;							// Баланс пользователя для отображения
 	};
-	struct TransAmount {								// Перевод - ввод суммы
-		uint32_t amount = 0;							// Отображаемая во время ввода сумма
-	};
+	struct TransAmount {};								// Перевод - ввод суммы
 	struct ErrTransAmountIncorrect {};					// Перевод - введенная сумма перевода недопустима
 	struct TransReceiverCard {};						// Перевод - ожидание карты получателя
 	struct TransSuccess {};								// Перевод - выполнен
 	struct ErrOperation {								// Ошибка запроса к БД
-		String errCode = "UNKNOWN";						// Конкретный код ошибки
+		String errCode = "";							// Конкретный код ошибки
 	};
 	struct ErrLink {};									// Ошибка связи с сетью / БД
 	struct StartupOk {};								// Запуск устройства успешно завершен
 	struct Test {};										// Для тестирования
+	struct ErrTransZero {};								// Ошибка при переводе "недостаточно средств"
+	struct ErrTransOverflow {};							// Ошибка при переводе "переполнение получателя"
 }
 
 // Экраны меню для переменной tftActualScreen
@@ -74,7 +73,9 @@ enum class TftActualScreen: uint8_t {
 	ERR_OPERATION,										
 	ERR_LINK,
 	STARTUP_OK,
-	TEST											
+	TEST,
+	ERR_TRANS_ZERO,
+	ERR_TRANS_OVERFLOW
 };
 
 TftActualScreen tftActualScreen 
@@ -311,9 +312,9 @@ void tftInit(bool vostokMode) {
 #pragma region screenFoo
 
 // Изменение динамических параметров экранов, вызывать каждый цикл
-// Принимает текущее время для отображения на экране MAIN в формате Unix Timestamp
-// timeUnix=0 - время неизвестно
-void tftProcessing(uint32_t timeUnix) {
+// Принимает текущее время для отображения на экране MAIN в формате Unix Timestamp. timeUnix=0 - время неизвестно
+// Принимает текущую вводимую сумму перевода для отображения на экране TRANS_AMOUNT
+void tftProcessing(uint32_t timeUnix, uint32_t transferAmount) {
 
 	static bool  screenMainOpenTrg = false;						// Определить момента открытия главного экрана
 	static bool  screenTransAmountOpenTrg = false;				// Определить момента открытия экрана ввода суммы перевода
@@ -418,13 +419,13 @@ void tftProcessing(uint32_t timeUnix) {
 			// Экран ввода суммы перевода - отображение текущей суммы и мигание нижним подчеркиванием
 
 			static uint32_t prevTransferAmount = 0;
-			if (tftTransferAmount != prevTransferAmount || _blinkTrg || !screenTransAmountOpenTrg) {
+			if (transferAmount != prevTransferAmount || _blinkTrg || !screenTransAmountOpenTrg) {
 
 				// Перерисовать строку суммы только когда сумма поменялась или должен появится/исчезнуть мигающий символ '_', либо при первом входе на экран
 
 				// Отформатировать вводимую сумму для удобства отображения
-				String _amount = tftFormatNumber(tftTransferAmount);
-				if (tftTransferAmount == 0) {
+				String _amount = tftFormatNumber(transferAmount);
+				if (transferAmount == 0) {
 					// Пока ничего не введено - не отображать ноль (опционально)
 					_amount = "";
 				}
@@ -462,7 +463,7 @@ void tftProcessing(uint32_t timeUnix) {
 				}
 
 			}
-			prevTransferAmount = tftTransferAmount;
+			prevTransferAmount = transferAmount;
 			screenTransAmountOpenTrg = true;
 
 		}
@@ -501,6 +502,7 @@ void tftSetScreen(const TftScreen::Connecting& screen) {
 void tftSetScreen(const TftScreen::Main& screen) {
 	tftActualScreen = TftActualScreen::MAIN;
 	tftClearScreen();
+	// Отображением времени на дисплее вместе с мигающим двоеточием занимается tftProcessing()
 	tftPrintLines(TftPrintLinesOptions{70,tft.height(),3},
 		"ПРИЛОЖИТЕ",
 		"КАРТУ"
@@ -639,8 +641,7 @@ void tftSetScreen(const TftScreen::TransAmount& screen) {
 	tftActualScreen = TftActualScreen::TRANS_AMOUNT;
 	tftClearScreen();
 
-	// Сохранение текущей вводимой суммы - отображением суммы на дисплее вместе с мигающим нижним подчеркиванием занимается tftProcessing()
-	tftTransferAmount = screen.amount;
+	// Отображением суммы на дисплее вместе с мигающим нижним подчеркиванием занимается tftProcessing()
 
 	// Вывод заголовка "Сумма:"
 	const int16_t _TOP = 0;
@@ -715,12 +716,23 @@ void tftSetScreen(const TftScreen::TransSuccess& screen) {
 void tftSetScreen(const TftScreen::ErrOperation& screen) {
 	tftActualScreen = TftActualScreen::ERR_OPERATION;
 	tftClearScreen(TFT_COLOR_BACK_ERROR,TFT_COLOR_TEXT_ERROR);
+	if (screen.errCode == "") {
+		// Код ошибки не указан
 		tftPrintLines(TftPrintLinesOptions{},
-		"ОШИБКА",
-		"ОПЕРАЦИИ",
-		"ERR CODE:",
-		screen.errCode
-	);
+			"ОШИБКА",
+			"ЗАПРОСА",
+			"К БД"
+		);
+	}
+	else {
+		// Код ошибки указан
+		tftPrintLines(TftPrintLinesOptions{},
+			"ОШИБКА",
+			"ЗАПРОСА",
+			"ERR CODE:",
+			screen.errCode
+		);
+	}
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -738,6 +750,8 @@ void tftSetScreen(const TftScreen::ErrLink& screen) {
 	);
 }
 
+// ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
 // Переход на экран, принимает тип экрана и необходимые аргументы для наличии
 // Пример вызова: tftSetScreen(TftScreen::Balance{name,balance}); или tftSetScreen(TftScreen::Connecting{});
 void tftSetScreen(const TftScreen::StartupOk& screen) {
@@ -748,6 +762,8 @@ void tftSetScreen(const TftScreen::StartupOk& screen) {
 		"ЗАВЕРШЕН"
 	);
 }
+
+// ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
 // Переход на экран, принимает тип экрана и необходимые аргументы для наличии
 // Пример вызова: tftSetScreen(TftScreen::Balance{name,balance}); или tftSetScreen(TftScreen::Connecting{});
@@ -774,6 +790,34 @@ void tftSetScreen(const TftScreen::Test& screen) {
 		"ШЩЬЫЪЭЮЯ",
 		"1234567890",
 		"!@#$%^&*()_"
+	);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+// Переход на экран, принимает тип экрана и необходимые аргументы для наличии
+// Пример вызова: tftSetScreen(TftScreen::Balance{name,balance}); или tftSetScreen(TftScreen::Connecting{});
+void tftSetScreen(const TftScreen::ErrTransZero& screen) {
+	tftActualScreen = TftActualScreen::ERR_TRANS_ZERO;
+	tftClearScreen(TFT_COLOR_BACK_ERROR,TFT_COLOR_TEXT_ERROR);
+	tftPrintLines(TftPrintLinesOptions{},
+		"НЕДОСТАТОЧНО",
+		"СРЕДСТВ"
+	);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+// Переход на экран, принимает тип экрана и необходимые аргументы для наличии
+// Пример вызова: tftSetScreen(TftScreen::Balance{name,balance}); или tftSetScreen(TftScreen::Connecting{});
+void tftSetScreen(const TftScreen::ErrTransOverflow& screen) {
+	tftActualScreen = TftActualScreen::ERR_TRANS_OVERFLOW;
+	tftClearScreen(TFT_COLOR_BACK_ERROR,TFT_COLOR_TEXT_ERROR);
+	tftPrintLines(TftPrintLinesOptions{},
+		"ПРЕВЫШЕН"
+		"ПРЕДЕЛ",
+		"СУММЫ У",
+		"ПОЛУЧАТЕЛЯ"
 	);
 }
 

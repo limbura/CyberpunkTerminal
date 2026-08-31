@@ -22,21 +22,27 @@ Keypad keyboard = Keypad(								// Клавиатура
     KEY_COL_PINS,
     KEY_ROWS_COUNT,
     KEY_COLS_COUNT);
-Preferences preferences;								// Объект для работы с энергонезависимой памятью
-bool vostokMode = false;								// Если TRUE - оформление востока, переводит losa, нет ограничение кратности перевода 100
-uint64_t senderCardId = 0;								// card id отправителя перевода
-uint64_t receiverCardId = 0;							// card id получателя перевода
-uint32_t amount = 0;									// Сумма перевода
-bool resetInactiveTimer = false;						// Флаг обнуления таймер сброса состояния терминала в исходное
+
+Preferences 	preferences;							// Объект для работы с энергонезависимой памятью
+
+bool 			vostokMode 			= false;			// Если TRUE - оформление востока, переводит losa, нет ограничение кратности перевода 100
+uint64_t 		senderCardId 		= 0;				// card id отправителя перевода
+uint64_t 		receiverCardId 		= 0;				// card id получателя перевода
+uint32_t 		amount 				= 0;				// Сумма перевода
+int32_t 		balance 			= 0;				// Баланс на счету
+String 			name 				= "";				// Имя пользователя
+bool 			resetInactiveTimer = false;				// Флаг обнуления таймер сброса состояния терминала в исходное
 
 enum class State {										// Состояния алгоритма терминала
-	WAIT_FOR_SENDER_CARD,								// Ожидание первой карты - отправителя
-	WAIT_FOR_RECEIVER_CARD,								// Ожидание второй карты - получателя
-	WAIT_FOR_AMOUNT,									// Ожидание ввода суммы перевода
-	PERFORM_TRANSFER,									// Выполнение перевода
-	SHOW_ERROR											// Показывание экрана ошибки до тех пор таймаут не переведет на начальную стадию
+	WAIT_SENDER_CARD,									// Ожидание первой карты - отправителя
+	GET_SENDER_DATA,									// Получение данных отправителя из БД
+	WAIT_SELECT_ACTION,									// Ожидание выбора пользователя - показать баланс или совершать перевод
+	WAIT_INPUT_AMOUNT,									// Ожидание ввода суммы перевода
+	WAIT_RECEIVER_CARD,									// Ожидание второй карты - получателя
+	TRANSFER_BALANCE,									// Выполнение перевода
+	SHOW_RESULT											// Показывание экрана результата/ошибки при готовности принять новую карту, ожидание возврата на исходное состояние, последнее состояние в алгоритме
 };
-State state = State::WAIT_FOR_SENDER_CARD;				// Текущее состояние
+State state = State::WAIT_SENDER_CARD;					// Текущее состояние
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // ФУНКЦИИ //
@@ -44,10 +50,13 @@ State state = State::WAIT_FOR_SENDER_CARD;				// Текущее состояни
 
 // Функция сброса состояния терминала на исходное
 void stateReset() {
-	state = State::WAIT_FOR_SENDER_CARD;
+	state = State::WAIT_SENDER_CARD;
 	senderCardId = 0;
 	receiverCardId = 0;
 	amount = 0;
+	balance = 0;
+	name = "";
+	PRINTL("state: stateReset()");
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -114,7 +123,7 @@ void setup() {
 	tftInit(vostokMode);
 
 	// WiFi ---------------------------------------------------------------------------------------------------------------------------------------------------------
-	WiFi.onEvent(wifiEvent);							// Назначение обработчика для событий WiFi
+	WiFi.onEvent(wifiEvent);									// Назначение обработчика для событий WiFi
 
 	// Диагностические сообщения
 	ESP32_MYSQL_DISPLAY1("Подключение WiFi к", WIFI_SSID);
@@ -135,10 +144,10 @@ void loop() {
 
 	mysqlProcessing(WiFi.status() == WL_CONNECTED);		// Открыть и поддерживать соединение с БД
 	timeProcessing();									// Вычисление и синхронизация с БД времени
-	tftProcessing(timeGetUnixTime());					// TFT дисплей
+	tftProcessing(timeGetUnixTime(), amount);			// TFT дисплей
 	rfidProcessing();									// RFID считыватель
 
-	// Обработка пропажи и появления связи (переход на главный экран после запуска осуществляется здесь)
+	// Обработка пропажи и появления связи (переход на главный экран после запуска осуществляется здесь) ===========================================================
 	static bool prevLinkOk = false;
 	bool _linkOk = (WiFi.status() == WL_CONNECTED) && mysqlIsConnected();
 	if (!_linkOk && prevLinkOk) {
@@ -152,37 +161,198 @@ void loop() {
 	}
 	prevLinkOk = _linkOk;
 
-	// Конечный автомат состояний терминала
+	// Конечный автомат состояний терминала ========================================================================================================================
 	if (_linkOk) {
 		// Есть связь
+		bool _readError = false;
+		MySQLMethodsError _errCode = MySQLMethodsError::NO_ERROR;
+		char _keyPressed = NO_KEY;
+
 		switch (state) {
 
-		case State::WAIT_FOR_SENDER_CARD:
-			bool _readError = false;
-			uint64_t _cardId = 0;
-			if (rfidIsNewAvailable(_readError, _cardId)) {
-				// Считала новая метка
+		// Ожидание карты ------------------------------------------------------------------------------------------------------------------------------------------
+		case State::WAIT_SENDER_CARD:
+		case State::SHOW_RESULT:											// При SHOW_RESULT когда показывается другой экран также уже можно прикладывать новые карты
+			_readError = false;
+			if (rfidIsNewAvailable(_readError, senderCardId)) {
+				// Считана новая метка
+				resetInactiveTimer = true;
 				if (_readError) {
 					// Ошибка при чтении
 					tftSetScreen(TftScreen::ErrReadCard{});
-					state = State::SHOW_ERROR;
+					state = State::SHOW_RESULT;
+					PRINTL("state: WAIT_SENDER_CARD -> SHOW_RESULT");
 				}
 				else {
 					// Успешное чтение
-					
+					state = State::GET_SENDER_DATA;
+					PRINTL("state: WAIT_SENDER_CARD -> GET_SENDER_DATA");
 				}
 			}
 			break;
-		
-		default:
-			break;
-		}
-	}
 
-	// Сброс состояния в исходное по таймауту неактивности
+		// Получение данных по карте из БД -------------------------------------------------------------------------------------------------------------------------
+		case State::GET_SENDER_DATA:
+			_errCode = mysqlReadBalanceAndName(senderCardId, vostokMode, balance, name);
+			mysqlPrintErrCode(_errCode);
+			resetInactiveTimer = true;
+			switch (_errCode) {
+			case MySQLMethodsError::NO_ERROR:
+				// Успешное чтение
+				tftSetScreen(TftScreen::ReadOk{});
+				state = State::WAIT_SELECT_ACTION;
+				PRINTL("state: GET_SENDER_DATA -> WAIT_SELECT_ACTION");
+				break;
+			case MySQLMethodsError::SENDER_NOT_FOUND:
+				// Пользователь не найден в БД
+				tftSetScreen(TftScreen::ErrUserNotFound{});
+				state = State::SHOW_RESULT;
+				PRINTL("state: GET_SENDER_DATA -> SHOW_RESULT");
+				break;
+			default:
+				// Любая другая ошибка
+				tftSetScreen(TftScreen::ErrOperation{""});
+				state = State::SHOW_RESULT;
+				PRINTL("state: GET_SENDER_DATA -> SHOW_RESULT");
+				break;
+			}
+			break;
+
+		// Выбор пользователя - показать баланс или переводить -----------------------------------------------------------------------------------------------------
+		case State::WAIT_SELECT_ACTION:
+			_keyPressed = keyboard.getKey();
+			if (_keyPressed == '*') {
+				// Нажата звездочка - отображение баланса
+				resetInactiveTimer = true;
+				tftSetScreen(TftScreen::Balance{name, balance});
+				state = State::SHOW_RESULT;
+				PRINTL("state: WAIT_SELECT_ACTION -> SHOW_RESULT");
+			}
+			if (_keyPressed == '#') {
+				// Нажата решетка - перевод
+				resetInactiveTimer = true;
+				tftSetScreen(TftScreen::TransAmount{});
+				state = State::WAIT_INPUT_AMOUNT;
+				PRINTL("state: WAIT_SELECT_ACTION -> WAIT_INPUT_AMOUNT");
+			}
+			break;
+
+		// Ввод суммы перевода -------------------------------------------------------------------------------------------------------------------------------------
+		case State::WAIT_INPUT_AMOUNT:
+			_keyPressed = keyboard.getKey();
+			if (_keyPressed != NO_KEY) {
+				// Нажата клавиша
+				resetInactiveTimer = true;
+				if (_keyPressed >= '0' && _keyPressed <= '9') {
+					// Нажата цифра от 0 до 9
+					uint8_t _digit = _keyPressed - '0';			// Перевод char в uint8_t
+					if (amount <= (INT32_MAX - _digit) / 10) {
+						// Число поместится на экран и не приведет к переполнению поля в БД которое INT32 - ввод такой суммы разрешен
+						amount = amount * 10 + _digit;			// Собрать вводимое в числовом представлении
+						PRINT(_keyPressed);
+					}
+				}
+				else if (_keyPressed == '#') {
+					// Нажата решетка - подтверждение ввода
+					ENTER;
+					if (!vostokMode) {
+						// На западе введенную сумму автоматически округлить до ближайших сотен
+						// Даже если после округления в большую сторону amount превысит INT32_MAX, то он uint32 и это будет обработано ошибкой процедуры БД
+						amount = ((amount + 50) / 100) * 100;
+					}
+					state = State::WAIT_RECEIVER_CARD;
+					PRINTL("state: WAIT_INPUT_AMOUNT -> WAIT_RECEIVER_CARD");
+				}
+				else if (_keyPressed == '*') {
+					// Нажата звездочка - очистка ввода
+					ENTER;
+					PRINTL("Отмена ввода, ввод начинается заново.");
+					amount = 0;
+				}
+			}
+			break;
+
+		// Ожидание карты получателя -------------------------------------------------------------------------------------------------------------------------------
+		case State::WAIT_RECEIVER_CARD:
+			_readError = false;
+			if (rfidIsNewAvailable(_readError, receiverCardId)) {
+				// Считана новая метка
+				resetInactiveTimer = true;
+				if (_readError) {
+					// Ошибка при чтении
+					tftSetScreen(TftScreen::ErrReadCard{});
+					state = State::SHOW_RESULT;
+					PRINTL("state: WAIT_RECEIVER_CARD -> SHOW_RESULT");
+				}
+				else {
+					// Успешное чтение
+					state = State::TRANSFER_BALANCE;
+					PRINTL("state: WAIT_RECEIVER_CARD -> TRANSFER_BALANCE");
+				}
+			}
+			break;
+
+		// Выполнение перевода -------------------------------------------------------------------------------------------------------------------------------------
+		case State::TRANSFER_BALANCE:
+			_errCode = mysqlTransferBalance(senderCardId, receiverCardId, amount, vostokMode);
+			mysqlPrintErrCode(_errCode);
+			resetInactiveTimer = true;
+			switch (_errCode) {
+			case MySQLMethodsError::NO_ERROR:
+				// Успешный перевод
+				tftSetScreen(TftScreen::TransSuccess{});
+				state = State::SHOW_RESULT;
+				PRINTL("state: TRANSFER_BALANCE -> SHOW_RESULT");
+				break;
+			case MySQLMethodsError::SENDER_NOT_FOUND:
+			case MySQLMethodsError::RECEIVER_NOT_FOUND:
+				// Отправитель или получатель не найден в БД
+				tftSetScreen(TftScreen::ErrUserNotFound{});
+				state = State::SHOW_RESULT;
+				PRINTL("state: TRANSFER_BALANCE -> SHOW_RESULT");
+				break;
+			case MySQLMethodsError::ZERO_DENY:
+				// Недостаточно средств
+				amount = 0;		// Подготовка к переходу к прошлому экрану - на нем не должна отобразится прошлая сумма
+				tftSetScreen(TftScreen::ErrTransZero{});
+				state = State::SHOW_RESULT;
+				PRINTL("state: TRANSFER_BALANCE -> SHOW_RESULT");
+				break;
+			case MySQLMethodsError::RECEIVER_OVERFLOW:
+				// В получателя столько не влезет (INT32 переполнится)
+				amount = 0;		// Подготовка к переходу к прошлому экрану - на нем не должна отобразится прошлая сумма
+				tftSetScreen(TftScreen::ErrTransOverflow{});
+				state = State::SHOW_RESULT;
+				PRINTL("state: TRANSFER_BALANCE -> SHOW_RESULT");
+				break;
+			default:
+				// Любая другая ошибка
+				tftSetScreen(TftScreen::ErrOperation{""});
+				state = State::SHOW_RESULT;
+				PRINTL("state: TRANSFER_BALANCE -> SHOW_RESULT");
+				break;
+			}
+			break;
+
+		// Бездействие в ожидании сброса состояния по таймеру ------------------------------------------------------------------------------------------------------
+		// default:
+		// 	stateReset();
+		// 	PRINTL("state: НЕИЗВЕСТНОЕ СОСТОЯНИЕ!");
+		// 	break;
+
+		// Неизвестное состояние -----------------------------------------------------------------------------------------------------------------------------------
+		default:
+			stateReset();
+			PRINTL("state: НЕИЗВЕСТНОЕ СОСТОЯНИЕ!");
+			break;
+
+		} // switch конечного автомата
+	} // linkOk
+
+	// Сброс состояния в исходное по таймауту неактивности =========================================================================================================
 	static TonTimer inactiveTimer;
 	bool _inactiveTimerOn = true;						// Таймер считает
-	if (!resetInactiveTimer || state == State::WAIT_FOR_SENDER_CARD || !_linkOk) {
+	if (resetInactiveTimer || state == State::WAIT_SENDER_CARD || !_linkOk) {
 		// Не надо считать когда фронт обнуления таймера, итак исходное состояние, когда нет связи (постоянно вкл экран ошибки связи, конечный автомат не работает)
 		_inactiveTimerOn = false;
 	}
@@ -193,141 +363,7 @@ void loop() {
 		stateReset();
 	}
 
-	// СТАРЫЙ КОД----------------------------------------------------------------------------------------------------------------------------------------------------
-	/*
-	// Опрос клавиатуры, ввод суммы перевода ------------------------------------------------------------------------------------------------------------------------
-	char _keyPressed = keyboard.getKey();
-	if (_keyPressed != NO_KEY) {
-		// Только что нажата одна из кнопок
-		static uint64_t number = 0;							// Вводимое с клавиатуры число
-		resetWaitForAmountTimer = true;						// Сбросить таймаут на ввод суммы перевода при нажатии на любую клавишу
-		if (state == State::WAIT_FOR_AMOUNT) {
-			// Стадия перевода - ввод суммы
-			if (_keyPressed >= '0' && _keyPressed <= '9') {
-				// Нажата кнопка от 0 до 9
-				number = number * 10 + (_keyPressed - '0');	// Собрать вводимое в числовом представлении
-				PRINT(_keyPressed);
-				tftSetScreen(TftScreen::TransAmount{number});
-			}
-			else if (_keyPressed == '#') {
-				// Нажато подтверждение ввода
-				ENTER;
-				if (number <= UINT32_MAX) {
-					// Введенное число корректно (влезает в uint32)
-					amount = number;
-					state = State::PERFORM_TRANSFER;		// Начать перевод
-				}
-				else {
-					// Введенное число некорректно
-					PRINTL("Некорректное число.");
-				}
-				PRINTL2("Сумма для перевода: ", amount);
-				number = 0;
-			}
-			else if (_keyPressed == '*') {
-				// Нажата отмена ввода
-				ENTER;
-				PRINTL("Отмена ввода, ввод начинается заново.");
-				number = 0;
-			}
-		}
-		else {
-			// Стадия перевода - другая, не ввод суммы
-			number = 0;
-		}
-	}
-
-	// Опрос RFID меток, вывод баланса, запись id отправителя и получателя ------------------------------------------------------------------------------------------
-	uint64_t _rfidCardId = 0;
-	checkAndReadRfid(_rfidCardId);
-	// Проверка была ли считана метка
-	if (_rfidCardId != 0) {
-		// Метка считана
-		// PRINTL2("Считана метка cardId = ",_rfidCardId);
-		if (_rfidCardId != rfidPrevCardId) {
-			// Это считывание новой метки
-			rfidPrevCardId = _rfidCardId;
-			PRINTL2("Считана новая метка, cardId = ",_rfidCardId);
-			// PRINTL("Запрос баланса в БД...");
-			// Запросить баланс в БД
-			if (mysqlIsConnected()) {
-				// Соединение с БД есть
-				int32_t _balance = 0;
-				String _name = "";
-				MySQLMethodsError _errCode = mysqlReadBalanceAndName(_rfidCardId,false,_balance,_name);
-				mysqlPrintErrCode(_errCode);
-				PRINTL2("Имя: ",_name);
-				PRINTL2("Баланс: ",_balance);
-				tftSetScreen(TftScreen::Balance{_name,_balance});
-				// Стадия перевода
-				switch (state) {
-					case State::WAIT_FOR_SENDER_CARD:
-						// Это первое прикладывание карты - карта отправителя
-						senderCardId = _rfidCardId;
-						state = State::WAIT_FOR_RECEIVER_CARD;	// Перейти к ожиданию карты получателя
-						PRINTL2("Отправитель: ",_name);
-						break;
-					case State::WAIT_FOR_RECEIVER_CARD:
-						// Это второе прикладывание карты - карта получатея
-						receiverCardId = _rfidCardId;
-						state = State::WAIT_FOR_AMOUNT;			// Перейти к вводу суммы перевода
-						PRINTL2("Получатель: ",_name);
-						tftSetScreen(TftScreen::TransAmount{0});
-						break;
-				}
-			}
-			else {
-				// Нет соединения с БД
-				ESP32_MYSQL_DISPLAY("Нет соединения c БД.");
-			}
-		}
-	}
-
-	// Кулдаун считывания метки
-	static TonTimer newCardTimer;
-	newCardTimer.Parameters(rfidPrevCardId != 0, 2.0, TimeFormat::Seconds);
-	if (newCardTimer.Q()) {
-		// Кулдаун завершен
-		rfidPrevCardId = 0;
-	}
-
-	// Перевод ------------------------------------------------------------------------------------------------------------------------------------------------------
-
-	// Таймаут на прикладывание карты получателя при переводе
-	static TonTimer waitForReceiverCardTimer;
-	waitForReceiverCardTimer.Parameters(state == State::WAIT_FOR_RECEIVER_CARD, 10.0, TimeFormat::Seconds);
-	if (waitForReceiverCardTimer.Q()) {
-		// Вышло время на прикладывание карты получателя
-		PRINTL("Таймаут считывания карты получателя, сброс перевода, снова ожидаю карту отправителя.");
-		state = State::WAIT_FOR_SENDER_CARD;	// Вернуться в исходное состояние, снова ждать карту отправителя
-		amount = 0;
-		senderCardId = 0;
-		receiverCardId = 0;
-	}
-
-	// Таймаут на ввод суммы при переводе
-	static TonTimer waitForAmountTimer;
-	waitForAmountTimer.Parameters(state == State::WAIT_FOR_AMOUNT && !resetWaitForAmountTimer, 15.0, TimeFormat::Seconds);
-	resetWaitForAmountTimer = false;
-	if (waitForAmountTimer.Q()) {
-		// Вышло время на ввод суммы (время с момента нажатия на последнюю кнопку)
-		PRINTL("Таймаут ввода суммы, сброс перевода, снова ожидаю карту отправителя.");
-		state = State::WAIT_FOR_SENDER_CARD;	// Вернуться в исходное состояние, снова ждать карту отправителя
-		amount = 0;
-		senderCardId = 0;
-		receiverCardId = 0;
-	}
-
-	// Выполнение перевода
-	if (state == State::PERFORM_TRANSFER) {
-		// Стадия перевода - выполнить перевод
-		MySQLMethodsError _errCode = mysqlTransferBalance(senderCardId,receiverCardId,amount,false);
-		mysqlPrintErrCode(_errCode);
-		state = State::WAIT_FOR_SENDER_CARD;	// Вернуться на исходную в ожидании нового перевода
-	}
-		*/
-
-	// WiFi ---------------------------------------------------------------------------------------------------------------------------------------------------------
+	// WiFi ========================================================================================================================================================
 
 	// Переподключение WiFi при проблемах связи
 	static bool wifiReconnecting = false;

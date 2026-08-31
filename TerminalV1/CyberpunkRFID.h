@@ -140,7 +140,7 @@ void rfidProcessing() {
 		if (_cardId != prevCardId) {
 			// Это считывание новой метки
 			prevCardId = _cardId;
-			PRINTL2("rfidProcessing: считана новая метка, cardId = ",_cardId);
+			PRINTL2("rfidProcessing: успешное чтение метки, cardId = ",_cardId);
 			rfidCardId = _cardId;
 		}
 	}
