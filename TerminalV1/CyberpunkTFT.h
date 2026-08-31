@@ -534,8 +534,7 @@ void tftSetScreen(const TftScreen::ErrReadCard& screen) {
 	tftPrintLines(TftPrintLinesOptions{},
 		"ОШИБКА",
 		"ЧТЕНИЯ",
-		"ПРИЛОЖИТЕ",
-		"ЕЩЕ РАЗ"
+		"КАРТЫ"
 	);
 }
 

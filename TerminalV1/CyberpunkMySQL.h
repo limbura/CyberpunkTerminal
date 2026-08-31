@@ -17,7 +17,7 @@
 ESP32_MySQL_Connection mysqlConn((Client *)&client);	// Объект для работы с MySQL
 
 // Коды ошибок, возвращаемых методами
-enum class MySQLMethodsError : uint8_t {
+enum class MySQLError : uint8_t {
     NO_ERROR				= 0,	// Метод выполнен успешно
     SENDER_NOT_FOUND		= 1,	// Пользователя (или отправителя платежа) с указанным cardId нет в БД
 	RECEIVER_NOT_FOUND		= 2,	// Пользователя получателя платежа с указанным cardId нет в БД
@@ -32,36 +32,36 @@ enum class MySQLMethodsError : uint8_t {
 // ФУКЦИИ //
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-// Выводит в Serial код ошибки MySQLMethodsError
-void mysqlPrintErrCode(MySQLMethodsError errCode) {
+// Выводит в Serial код ошибки MySQLError
+void mysqlPrintErrCode(MySQLError errCode) {
     switch (errCode)
     {
-    case MySQLMethodsError::NO_ERROR:
-        ESP32_MYSQL_DISPLAY("MySQLMethodsError: NO_ERROR: Нет ошибок, успешное выполнение.");
+    case MySQLError::NO_ERROR:
+        ESP32_MYSQL_DISPLAY("MySQLError: NO_ERROR: Нет ошибок, успешное выполнение.");
         break;
-    case MySQLMethodsError::SENDER_NOT_FOUND:
-        ESP32_MYSQL_DISPLAY("MySQLMethodsError: SENDER_NOT_FOUND: Пользователя (или отправителя платежа) с указанным cardId нет в БД.");
+    case MySQLError::SENDER_NOT_FOUND:
+        ESP32_MYSQL_DISPLAY("MySQLError: SENDER_NOT_FOUND: Пользователя (или отправителя платежа) с указанным cardId нет в БД.");
         break;
-    case MySQLMethodsError::RECEIVER_NOT_FOUND:
-        ESP32_MYSQL_DISPLAY("MySQLMethodsError: RECEIVER_NOT_FOUND: Пользователя получателя платежа с указанным cardId нет в БД.");
+    case MySQLError::RECEIVER_NOT_FOUND:
+        ESP32_MYSQL_DISPLAY("MySQLError: RECEIVER_NOT_FOUND: Пользователя получателя платежа с указанным cardId нет в БД.");
         break;
-    case MySQLMethodsError::ZERO_DENY:
-        ESP32_MYSQL_DISPLAY("MySQLMethodsError: ZERO_DENY: Недостаточно средств. Исполнение приведет к снижению баланса ниже нуля - операция не выполнена.");
+    case MySQLError::ZERO_DENY:
+        ESP32_MYSQL_DISPLAY("MySQLError: ZERO_DENY: Недостаточно средств. Исполнение приведет к снижению баланса ниже нуля - операция не выполнена.");
         break;
-    case MySQLMethodsError::RECEIVER_OVERFLOW:
-        ESP32_MYSQL_DISPLAY("MySQLMethodsError: RECEIVER_OVERFLOW: Переполнение INT32 в БД. Исполнение приведет к выход значения за пределы переменной - операция не выполнена.");
+    case MySQLError::RECEIVER_OVERFLOW:
+        ESP32_MYSQL_DISPLAY("MySQLError: RECEIVER_OVERFLOW: Переполнение INT32 в БД. Исполнение приведет к выход значения за пределы переменной - операция не выполнена.");
         break;
-    case MySQLMethodsError::NOT_CONNECTED:
-        ESP32_MYSQL_DISPLAY("MySQLMethodsError: NOT_CONNECTED: Ошибка при подключении к БД.");
+    case MySQLError::NOT_CONNECTED:
+        ESP32_MYSQL_DISPLAY("MySQLError: NOT_CONNECTED: Ошибка при подключении к БД.");
         break;
-    case MySQLMethodsError::QUERY_ERROR:
-        ESP32_MYSQL_DISPLAY("MySQLMethodsError: QUERY_ERROR: Ошибка при выполнении запроса к БД (БД вернула Error в ответ на запрос, подробнее в логах при высоком уровне дебага MySQL библиотеки).");
+    case MySQLError::QUERY_ERROR:
+        ESP32_MYSQL_DISPLAY("MySQLError: QUERY_ERROR: Ошибка при выполнении запроса к БД (БД вернула Error в ответ на запрос, подробнее в логах при высоком уровне дебага MySQL библиотеки).");
         break;
-    case MySQLMethodsError::INCORRECT_DATA:
-        ESP32_MYSQL_DISPLAY("MySQLMethodsError: INCORRECT_DATA: Формат полученных от БД данных отличается от ожидаемого.");
+    case MySQLError::INCORRECT_DATA:
+        ESP32_MYSQL_DISPLAY("MySQLError: INCORRECT_DATA: Формат полученных от БД данных отличается от ожидаемого.");
         break;
     default:
-        ESP32_MYSQL_DISPLAY("MySQLMethodsError: Неизвестный код ошибки.");;
+        ESP32_MYSQL_DISPLAY("MySQLError: Неизвестный код ошибки.");;
     }
 }
 
@@ -134,10 +134,10 @@ bool mysqlClearProcedureResult(ESP32_MySQL_Connection& mysqlConn) {
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 // Получает текущее время сервера MySQL в формате unix timestamp и записывает его в time
-MySQLMethodsError mysqlGetTime(uint32_t& time) {
+MySQLError mysqlGetTime(uint32_t& time) {
 
     ESP32_MySQL_Query _mysqlQueryMem(&mysqlConn);    	        // Создать экземпляр query
-    MySQLMethodsError _errCode = MySQLMethodsError::NO_ERROR;   // Инициализация возвращаемого кода ошибки функции
+    MySQLError _errCode = MySQLError::NO_ERROR;                 // Инициализация возвращаемого кода ошибки функции
     time = 0;                                                   // Инициализация возвращаемого значения
 
     // Составить строку запроса
@@ -159,7 +159,7 @@ MySQLMethodsError mysqlGetTime(uint32_t& time) {
             if (_strTime == nullptr || _strTime[0] == '\0') {
                 // Значение пустое
                 ESP32_MYSQL_DISPLAY("mysqlGetTime: БД вернула пустое значение.");
-                _errCode = MySQLMethodsError::INCORRECT_DATA;
+                _errCode = MySQLError::INCORRECT_DATA;
             }
             else {
                 // Значение не пустое
@@ -168,20 +168,20 @@ MySQLMethodsError mysqlGetTime(uint32_t& time) {
                 if (*_endPtr != '\0') {
                     // Значение не является числом
                     ESP32_MYSQL_DISPLAY1("mysqlGetTime: БД вернула значение, не являющееся числом: ",_strTime);
-                    _errCode = MySQLMethodsError::INCORRECT_DATA;
+                    _errCode = MySQLError::INCORRECT_DATA;
                 }
                 else {
                     // Значение является числом
                     time = (uint32_t)_time;
                     ESP32_MYSQL_DISPLAY1("mysqlGetTime: чтение успешно: ",time);
-                    _errCode = MySQLMethodsError::NO_ERROR;
+                    _errCode = MySQLError::NO_ERROR;
                 }
             }
         }
         else {
             // Данных нет
             ESP32_MYSQL_DISPLAY("mysqlGetTime: в ответе нет значения.");
-            _errCode = MySQLMethodsError::INCORRECT_DATA;
+            _errCode = MySQLError::INCORRECT_DATA;
         }
         // Дочитать результат SELECT до конца чтобы данные не остались в буфере и не вышли в начале следующего запроса
         uint32_t _dataCounter = 0;
@@ -196,7 +196,7 @@ MySQLMethodsError mysqlGetTime(uint32_t& time) {
     else {
         // Ошибка при выполнении запроса
 		ESP32_MYSQL_DISPLAY("mysqlGetTime: ошибка выполнения запроса SELECT (ошибка _mysqlQueryMem.execute), код ош. см. debug сообщения ESP32_MySQL.");
-		_errCode = MySQLMethodsError::QUERY_ERROR;
+		_errCode = MySQLError::QUERY_ERROR;
     }
 
     return _errCode;
@@ -206,10 +206,10 @@ MySQLMethodsError mysqlGetTime(uint32_t& time) {
 
 // Читает баланс пользователя и его имя по указанному cardId и возвращает в balance и name
 // Если sourceLosa = true, читает losa, иначе money
-MySQLMethodsError mysqlReadBalanceAndName(uint64_t cardId, bool sourceLosa, int32_t& balance, String& name) {
+MySQLError mysqlReadBalanceAndName(uint64_t cardId, bool sourceLosa, int32_t& balance, String& name) {
 
     ESP32_MySQL_Query _mysqlQueryMem(&mysqlConn);    	        // Создать экземпляр query
-    MySQLMethodsError _errCode = MySQLMethodsError::NO_ERROR;   // Инициализация возвращаемого кода ошибки функции
+    MySQLError _errCode = MySQLError::NO_ERROR;                 // Инициализация возвращаемого кода ошибки функции
     balance = 0;                                                // Инициализация возвращаемого значения
     name = "";                                                  // Инициализация возвращаемого значения
 
@@ -242,7 +242,7 @@ MySQLMethodsError mysqlReadBalanceAndName(uint64_t cardId, bool sourceLosa, int3
             if (_strBalance == nullptr || _strBalance[0] == '\0') {
                 // Значение баланса пустое
                 ESP32_MYSQL_DISPLAY("mysqlReadBalanceAndName: БД вернула пустое значение баланса.");
-                _errCode = MySQLMethodsError::NO_ERROR;
+                _errCode = MySQLError::NO_ERROR;
             }
             else {
                 // Значение баланса не пустое
@@ -251,14 +251,14 @@ MySQLMethodsError mysqlReadBalanceAndName(uint64_t cardId, bool sourceLosa, int3
                 if (*_endPtr != '\0') {
                     // Значение баланса не является числом
                     ESP32_MYSQL_DISPLAY1("mysqlReadBalanceAndName: БД вернула значение баланса, не являющееся числом: ",_strBalance);
-                    _errCode = MySQLMethodsError::NO_ERROR;
+                    _errCode = MySQLError::NO_ERROR;
                 }
                 else {
                     // Значение баланса является числом, проверка что оно влезает в int32
                     if (_int64value < INT32_MIN || _int64value > INT32_MAX) {
                         // Значение вне диапазона
                         ESP32_MYSQL_DISPLAY1("mysqlReadBalanceAndName: БД вернула баланс вне диапазона int32: ",_strBalance);
-                        _errCode = MySQLMethodsError::NO_ERROR;
+                        _errCode = MySQLError::NO_ERROR;
                     }
                     else {
                         // Значение баланса в диапазоне
@@ -267,21 +267,21 @@ MySQLMethodsError mysqlReadBalanceAndName(uint64_t cardId, bool sourceLosa, int3
 						if (_strName == nullptr) {
 							// Значение имени пустое
 							ESP32_MYSQL_DISPLAY("mysqlReadBalanceAndName: БД вернула NULL вместо имени.");
-                        	_errCode = MySQLMethodsError::NO_ERROR;
+                        	_errCode = MySQLError::NO_ERROR;
 						}
 						else {
 							// Значение имени не пустое
 							if (_strName[0] == '\0') {
 								// Имя не заполнено (пустая строка)
 								ESP32_MYSQL_DISPLAY("mysqlReadBalanceAndName: поле имени не заполнено.");
-                        	    _errCode = MySQLMethodsError::NO_ERROR;
+                        	    _errCode = MySQLError::NO_ERROR;
 							}
 							else {
 								name = String(_strName);
 							}
 							// Все проверки завершены, чтение успешно
 							ESP32_MYSQL_DISPLAY3("mysqlReadBalanceAndName: чтение успешно: ", name, " , ", balance);
-                        	_errCode = MySQLMethodsError::NO_ERROR;
+                        	_errCode = MySQLError::NO_ERROR;
 						}
                     }
                 }
@@ -290,7 +290,7 @@ MySQLMethodsError mysqlReadBalanceAndName(uint64_t cardId, bool sourceLosa, int3
         else {
             // Данных нет
             ESP32_MYSQL_DISPLAY("mysqlReadBalanceAndName: в ответе нет значения / SELECT не нашел ни одной строки.");
-            _errCode = MySQLMethodsError::SENDER_NOT_FOUND;
+            _errCode = MySQLError::SENDER_NOT_FOUND;
         }
         // Дочитать результат SELECT до конца чтобы данные не остались в буфере и не вышли в начале следующего запроса
         uint32_t _dataCounter = 0;
@@ -305,7 +305,7 @@ MySQLMethodsError mysqlReadBalanceAndName(uint64_t cardId, bool sourceLosa, int3
     else {
         // Ошибка при выполнении запроса
 		ESP32_MYSQL_DISPLAY("mysqlReadBalanceAndName: ошибка выполнения запроса SELECT (ошибка _mysqlQueryMem.execute), код ош. см. debug сообщения ESP32_MySQL.");
-		_errCode = MySQLMethodsError::QUERY_ERROR;
+		_errCode = MySQLError::QUERY_ERROR;
     }
 
     return _errCode;
@@ -315,10 +315,10 @@ MySQLMethodsError mysqlReadBalanceAndName(uint64_t cardId, bool sourceLosa, int3
 
 // Переводит amount баланса от пользователя с sorceCardId пользователю с receiverCardId
 // Если sourceLosa = true, влияет на losa, иначе на money. Amount должно быть положительным. Если в результате баланс отправителя должен стать отрицательным, не выполняет перевод
-MySQLMethodsError mysqlTransferBalance(uint64_t senderCardId, uint64_t receiverCardId, uint32_t amount, bool sourceLosa) {
+MySQLError mysqlTransferBalance(uint64_t senderCardId, uint64_t receiverCardId, uint32_t amount, bool sourceLosa) {
 
     ESP32_MySQL_Query _mysqlQueryMem(&mysqlConn);    	        // Создать экземпляр query
-    MySQLMethodsError _errCode = MySQLMethodsError::NO_ERROR;   // Инициализация возвращаемого кода ошибки функции
+    MySQLError _errCode = MySQLError::NO_ERROR;                 // Инициализация возвращаемого кода ошибки функции
 
     // Составить запрос
     String _request = String("CALL ") + MYSQL_DB_CONFIG.DB_NAME + ".transferBalanceTerminal(" + senderCardId + ", " + receiverCardId + ", " + amount + ", " + sourceLosa + ");";
@@ -339,7 +339,7 @@ MySQLMethodsError mysqlTransferBalance(uint64_t senderCardId, uint64_t receiverC
             if (_strErrCodeFromMySql == nullptr || _strErrCodeFromMySql[0] == '\0') {
                 // Значение пустое
                 ESP32_MYSQL_DISPLAY("mysqlTransferBalance: процедура выполнена успешно, но вернула пустое значение.");
-                _errCode = MySQLMethodsError::NO_ERROR;
+                _errCode = MySQLError::NO_ERROR;
             }
             else {
                 // Значение не пустое
@@ -348,19 +348,19 @@ MySQLMethodsError mysqlTransferBalance(uint64_t senderCardId, uint64_t receiverC
                 if (*_endPtr != '\0') {
                     // Значение не является числом
                     ESP32_MYSQL_DISPLAY1("mysqlTransferBalance: процедура выполнена успешно, но вернула не цифровое значение. ",_strErrCodeFromMySql);
-                    _errCode = MySQLMethodsError::NO_ERROR;
+                    _errCode = MySQLError::NO_ERROR;
                 }
                 else {
                     // Значение является числом
                     PRINTL("mysqlTransferBalance: процедура выполнена успешно.");
-                    _errCode = (MySQLMethodsError)_errCodeFromMySql;
+                    _errCode = (MySQLError)_errCodeFromMySql;
                 }
             }
         }
         else {
             // Данных нет
             ESP32_MYSQL_DISPLAY("mysqlTransferBalance: процедура выполнена успешно, но ничего не вернула.");
-            _errCode = MySQLMethodsError::NO_ERROR;
+            _errCode = MySQLError::NO_ERROR;
         }
         // Дочитать полученные данные до конца чтобы данные не остались в буфере и не вышли в начале следующего запроса
         uint32_t _dataCounter = 0;
@@ -377,7 +377,7 @@ MySQLMethodsError mysqlTransferBalance(uint64_t senderCardId, uint64_t receiverC
     else {
         // Ошибка при выполнении запроса
         ESP32_MYSQL_DISPLAY("mysqlTransferBalance: ошибка выполнения процедуры (ошибка _mysqlQueryMem.execute), код ош. см. debug сообщения ESP32_MySQL.");
-        _errCode = MySQLMethodsError::QUERY_ERROR;
+        _errCode = MySQLError::QUERY_ERROR;
     }
 
     return _errCode;
@@ -390,14 +390,14 @@ MySQLMethodsError mysqlTransferBalance(uint64_t senderCardId, uint64_t receiverC
 
 // Увеличивает или уменьшает баланс пользователю с указанным cardId на величину amount
 // Если amount отрицательное - уменьшает. Если sourceLosa = true, влияет на losa, иначе на money. Если уменьшение баланса сделает его отрицательным, оно не будет выполнено.
-MySQLMethodsError changeBalance(uint64_t cardId, int32_t amount, bool sourceLosa, ESP32_MySQL_Connection& mysqlConn, const MySQLDbConfig& MYSQL_DB_CONFIG) {
+MySQLError changeBalance(uint64_t cardId, int32_t amount, bool sourceLosa, ESP32_MySQL_Connection& mysqlConn, const MySQLDbConfig& MYSQL_DB_CONFIG) {
 
     // Попытка прочитать баланс пользователя
     int32_t _balance = 0;
-    MySQLMethodsError _readErr = mysqlReadBalance(cardId,sourceLosa,_balance,mysqlConn,MYSQL_DB_CONFIG);
+    MySQLError _readErr = mysqlReadBalance(cardId,sourceLosa,_balance,mysqlConn,MYSQL_DB_CONFIG);
 
     // Обработка ошибок при чтении баланса
-    if (_readErr != MySQLMethodsError::NO_ERROR) {
+    if (_readErr != MySQLError::NO_ERROR) {
         // Есть ошибка
         return _readErr;
     }
@@ -406,7 +406,7 @@ MySQLMethodsError changeBalance(uint64_t cardId, int32_t amount, bool sourceLosa
         if ((_balance + amount) < 0) {
             // При записи баланс станет меньше нуля
             ESP32_MYSQL_DISPLAY("changeBalance: недостаточно средств, запись не выполнена.");
-            return MySQLMethodsError::ZERO_DENY;
+            return MySQLError::ZERO_DENY;
         }
         else {
             // При записи баланс не станет меньше нуля
@@ -426,16 +426,16 @@ MySQLMethodsError changeBalance(uint64_t cardId, int32_t amount, bool sourceLosa
                 // Выполнить запрос
                 if ( !_mysqlQueryMem.execute(_request.c_str()) ) {
                     ESP32_MYSQL_DISPLAY("changeBalance: ошибка записи.");
-                    return MySQLMethodsError::QUERY_ERROR;
+                    return MySQLError::QUERY_ERROR;
                 }
                 else {
                     ESP32_MYSQL_DISPLAY("changeBalance: запись успешна.");
-                    return MySQLMethodsError::NO_ERROR;
+                    return MySQLError::NO_ERROR;
                 }
             }
             else {
                 ESP32_MYSQL_DISPLAY("changeBalance: ошибка при подключении к БД.");
-                return MySQLMethodsError::NOT_CONNECTED;
+                return MySQLError::NOT_CONNECTED;
             }
         }
     }

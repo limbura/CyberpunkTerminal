@@ -165,7 +165,7 @@ void loop() {
 	if (_linkOk) {
 		// Есть связь
 		bool _readError = false;
-		MySQLMethodsError _errCode = MySQLMethodsError::NO_ERROR;
+		MySQLError _errCode = MySQLError::NO_ERROR;
 		char _keyPressed = NO_KEY;
 
 		switch (state) {
@@ -202,13 +202,13 @@ void loop() {
 			mysqlPrintErrCode(_errCode);
 			resetInactiveTimer = true;
 			switch (_errCode) {
-			case MySQLMethodsError::NO_ERROR:
+			case MySQLError::NO_ERROR:
 				// Успешное чтение
 				tftSetScreen(TftScreen::ReadOk{});
 				state = State::WAIT_SELECT_ACTION;
 				PRINTL("state: GET_SENDER_DATA -> WAIT_SELECT_ACTION");
 				break;
-			case MySQLMethodsError::SENDER_NOT_FOUND:
+			case MySQLError::SENDER_NOT_FOUND:
 				// Пользователь не найден в БД
 				tftSetScreen(TftScreen::ErrUserNotFound{});
 				state = State::SHOW_RESULT;
@@ -304,27 +304,27 @@ void loop() {
 			mysqlPrintErrCode(_errCode);
 			resetInactiveTimer = true;
 			switch (_errCode) {
-			case MySQLMethodsError::NO_ERROR:
+			case MySQLError::NO_ERROR:
 				// Успешный перевод
 				tftSetScreen(TftScreen::TransSuccess{});
 				state = State::SHOW_RESULT;
 				PRINTL("state: TRANSFER_BALANCE -> SHOW_RESULT");
 				break;
-			case MySQLMethodsError::SENDER_NOT_FOUND:
-			case MySQLMethodsError::RECEIVER_NOT_FOUND:
+			case MySQLError::SENDER_NOT_FOUND:
+			case MySQLError::RECEIVER_NOT_FOUND:
 				// Отправитель или получатель не найден в БД
 				tftSetScreen(TftScreen::ErrUserNotFound{});
 				state = State::SHOW_RESULT;
 				PRINTL("state: TRANSFER_BALANCE -> SHOW_RESULT");
 				break;
-			case MySQLMethodsError::ZERO_DENY:
+			case MySQLError::ZERO_DENY:
 				// Недостаточно средств
 				amount = 0;		// Подготовка к переходу к прошлому экрану - на нем не должна отобразится прошлая сумма
 				tftSetScreen(TftScreen::ErrTransZero{});
 				state = State::SHOW_RESULT;
 				PRINTL("state: TRANSFER_BALANCE -> SHOW_RESULT");
 				break;
-			case MySQLMethodsError::RECEIVER_OVERFLOW:
+			case MySQLError::RECEIVER_OVERFLOW:
 				// В получателя столько не влезет (INT32 переполнится)
 				amount = 0;		// Подготовка к переходу к прошлому экрану - на нем не должна отобразится прошлая сумма
 				tftSetScreen(TftScreen::ErrTransOverflow{});
