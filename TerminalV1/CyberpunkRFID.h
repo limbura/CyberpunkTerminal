@@ -24,7 +24,14 @@ enum class RfidEvent {								// События чтение метки
 	OK,												// Результат чтения - успех, состояние держится 1 цикл
 	ERROR											// Результат чтения - ошибка (после всех повторных попыток), состояние держится 1 цикл
 };
-static RfidEvent rfidEvent = RfidEvent::NONE;		// Текущее событие
+RfidEvent rfidEvent = RfidEvent::NONE;				// Текущее событие
+
+enum class RfidError {								// Ошибки чтения карты
+	NO_ERROR,										// Нет ошибок
+	CARD_ID_EMPTY,									// Карта прочитана успешно, но на ней cardId = 0
+	OTHER											// Другая ошибка
+};
+RfidError rfidError = RfidError::NO_ERROR;			// Конкретный код ошибки во время события RfidEvent::ERROR
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // ФУКЦИИ //
@@ -45,10 +52,10 @@ void rfidInit() {
 // Возвращает TRUE если метка считана (успешно или с ошибкой)
 // Записывает error если метка считана с ошибкой и cardId если без ошибок
 // Должна вызываться каждый цикл
-bool checkAndReadRfid(bool& error, uint64_t& cardId) {
+bool checkAndReadRfid(RfidError& error, uint64_t& cardId) {
 
     MFRC522::StatusCode _rfidStatus;	   			// Объект статуса радиометки
-    error = false;                            	// Инициализация ошибки чтения метки
+    error = RfidError::NO_ERROR;                    // Инициализация ошибки чтения метки
     cardId = 0;                                     // Инициализация cardId
 
     // Перезагружаем модуль каждую секунду для борьбы с его зависанием
@@ -99,36 +106,37 @@ bool checkAndReadRfid(bool& error, uint64_t& cardId) {
                     }
 					if (_cardId == 0) {
 						// Метка считана успешно, но ее cardId нулевой (не был прописан id в нужное место карты)
-						error = true;
+						PRINTL("checkAndReadRfid: карта прочитана, но ее cardId = 0.");
+						error = RfidError::CARD_ID_EMPTY;
 					}
 					else {
 						// Метка считана успешно, cardid не нулевой
 						cardId = _cardId;
-						rfid.PICC_HaltA();                                                      // Перевести метку в HALT чтобы она не считывалась снова, больше работать с ней не надо
+						rfid.PICC_HaltA();													// Перевести метку в HALT чтобы она не считывалась снова, больше работать с ней не надо
 					}
                 }
                 else {
                     // Ошибка чтения блока данных RFID_CARD_ID_BLOCK_NO
-                    PRINTL3("checkAndReadRfid: Ошибка чтения блока ",RFID_CARD_ID_BLOCK_NO,".");
-                    error = true;
+                    PRINTL3("checkAndReadRfid: ошибка чтения блока ",RFID_CARD_ID_BLOCK_NO,".");
+                    error = RfidError::OTHER;
                 }
             }
             else {
                 // Аутентификация не успешна
-                PRINTL2("checkAndReadRfid: Ошибка аутентификации при доступе к сектору. Статус: ", _rfidStatus);
-                error = true;
+                PRINTL2("checkAndReadRfid: ошибка аутентификации при доступе к сектору. Статус: ", _rfidStatus);
+                error = RfidError::OTHER;
             }
         }
         else {
             // Попытка прочитать метку не успешна
-            PRINTL("checkAndReadRfid: Ошибка чтения метки.");
-            error = true;
+            PRINTL("checkAndReadRfid: ошибка чтения метки.");
+            error = RfidError::OTHER;
         }
         // Завершение работы с меткой
         rfid.PCD_StopCrypto1();
     }
 
-    return (error || cardId != 0);	// Возвращает TRUE если метка считана успешно либо с ошибкой
+    return (error != RfidError::NO_ERROR || cardId != 0);	// Возвращает TRUE если метка считана успешно либо с ошибкой
 
 }
 
@@ -143,8 +151,8 @@ void rfidProcessing() {
 	static bool 	rereadingLock 	= false;				// Блокировка чтения той же карты второй раз подряд на некоторое время во избежании повторного чтения при нестабильном приеме
 
 	// Проверка наличия и попытка чтения меток (должно вызываться каждый цикл), получение факта чтения метки, наличие ошибки, cardId
-	bool _readError = false;
-	bool _readFlag = checkAndReadRfid(_readError, _cardId);
+	RfidError _error = RfidError::NO_ERROR;
+	bool _readFlag = checkAndReadRfid(_error, _cardId);
 
 	rfidEvent = RfidEvent::NONE;							// Сброс событий с прошлого цикла программы
 	rfidCardId = 0;											// Инициализация rfidCardId
@@ -152,17 +160,23 @@ void rfidProcessing() {
 	// Проверка результатов чтения метки
 	if (_readFlag) {
 		// Метка прочитана
-		if (_readError) {
-			// Метка прочитана с ошибкой
+		if (_error == RfidError::OTHER) {
+			// Метка прочитана с не специфической ошибкой
 			readRetries++;									// Инкрементировать счетчик числа попыток
 			if (readRetries >= RFID_READ_RETRIES) {
 				// Превышено число попыток чтения
 				rfidEvent = RfidEvent::ERROR;
 			}
 		}
+		else if (_error == RfidError::CARD_ID_EMPTY) {
+			// Метка прочитана с ошибкой "нулевой id"
+			// Не требуется повторять попытки - сразу сформировать ошибку
+			rfidEvent = RfidEvent::ERROR;
+		}
 		else {
 			// Метка прочитана без ошибок
 			readRetries = 0;
+			rfidError = RfidError::NO_ERROR;
 			if (_cardId != prevCardId) {
 				// Это не повторное считывание той же метки / либо уже разрешено повторное считывание после таймаута rereadingTimer
 				rfidEvent = RfidEvent::OK;
@@ -178,11 +192,12 @@ void rfidProcessing() {
 		PRINTL2("rfidProcessing: успешное чтение новой метки, cardId = ",_cardId);
 	}
 
-	// Чтение не удалось даже после повторных попыток
+	// Чтение завершилось ошибкой
 	else if (rfidEvent == RfidEvent::ERROR) {
+		rfidError = _error;									// Сохранить ошибку
 		readRetries = 0;
 		rfid.PICC_HaltA();									// Если ошибка - нужно убрать и заново прислонить метку, удалить эту строку если продолжать пытаться пока карту удерживают
-		PRINTL("rfidProcessing: ошибка чтения: не удалось прочитать метку после всех попыток");
+		PRINTL("rfidProcessing: ошибка чтения: не удалось прочитать метку после всех попыток.");
 	}
 
 	// Таймер запрета повторной обработки той же карты. После паузы повторное поднесение той же карты считается новым чтением
@@ -208,17 +223,17 @@ void rfidProcessing() {
 
 // Проверка есть ли новая метка, если да - возвращает наличие ошибки ее чтения и cardId (не 0 если чтение успешно)
 // Возвращает TRUE и значения только на 1 цикл когда метка считалась
-bool rfidIsNewAvailable(bool& readError, uint64_t& cardId) {
-	bool _newRead = (rfidEvent == RfidEvent::OK) || (rfidEvent == RfidEvent::ERROR);
+bool rfidIsNewAvailable(RfidError& error, uint64_t& cardId) {
+	bool _newRead = ((rfidEvent == RfidEvent::OK) || (rfidEvent == RfidEvent::ERROR));
 
 	if (_newRead) {
 		// Новая метка прочитана
-		readError = (rfidEvent == RfidEvent::ERROR);
+		error = rfidError;
 		cardId = rfidCardId;
 	}
 	else {
 		// Новая метка не прочитана
-		readError = false;
+		error = RfidError::NO_ERROR;
 		cardId = 0;
 	}
 

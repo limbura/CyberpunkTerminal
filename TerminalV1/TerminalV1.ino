@@ -164,8 +164,8 @@ void loop() {
 	// Конечный автомат состояний терминала ========================================================================================================================
 	if (_linkOk) {
 		// Есть связь
-		bool _readError = false;
-		MySQLError _errCode = MySQLError::NO_ERROR;
+		RfidError _rfidError = RfidError::NO_ERROR;
+		MySQLError _mysqlError = MySQLError::NO_ERROR;
 		char _keyPressed = NO_KEY;
 
 		switch (state) {
@@ -178,13 +178,19 @@ void loop() {
 			balance = 0;
 			name = "";
 		case State::WAIT_SENDER_CARD:
-			_readError = false;
-			if (rfidIsNewAvailable(_readError, senderCardId)) {
+			_rfidError = RfidError::NO_ERROR;
+			if (rfidIsNewAvailable(_rfidError, senderCardId)) {
 				// Считана новая метка
 				resetInactiveTimer = true;
-				if (_readError) {
-					// Ошибка при чтении
+				if (_rfidError == RfidError::OTHER) {
+					// Не специфическая ошибка при чтении
 					tftSetScreen(TftScreen::ErrReadCard{});
+					state = State::SHOW_RESULT;
+					PRINTL("state: WAIT_SENDER_CARD -> SHOW_RESULT");
+				}
+				else if (_rfidError == RfidError::CARD_ID_EMPTY) {
+					// Считана карта с cardId = 0
+					tftSetScreen(TftScreen::ErrReadCardIdEmpty{});
 					state = State::SHOW_RESULT;
 					PRINTL("state: WAIT_SENDER_CARD -> SHOW_RESULT");
 				}
@@ -198,10 +204,10 @@ void loop() {
 
 		// Получение данных по карте из БД -------------------------------------------------------------------------------------------------------------------------
 		case State::GET_SENDER_DATA:
-			_errCode = mysqlReadBalanceAndName(senderCardId, vostokMode, balance, name);
-			mysqlPrintErrCode(_errCode);
+			_mysqlError = mysqlReadBalanceAndName(senderCardId, vostokMode, balance, name);
+			mysqlPrintErrCode(_mysqlError);
 			resetInactiveTimer = true;
-			switch (_errCode) {
+			switch (_mysqlError) {
 			case MySQLError::NO_ERROR:
 				// Успешное чтение
 				tftSetScreen(TftScreen::ReadOk{});
@@ -280,13 +286,19 @@ void loop() {
 
 		// Ожидание карты получателя -------------------------------------------------------------------------------------------------------------------------------
 		case State::WAIT_RECEIVER_CARD:
-			_readError = false;
-			if (rfidIsNewAvailable(_readError, receiverCardId)) {
+			_rfidError = RfidError::NO_ERROR;
+			if (rfidIsNewAvailable(_rfidError, receiverCardId)) {
 				// Считана новая метка
 				resetInactiveTimer = true;
-				if (_readError) {
-					// Ошибка при чтении
+				if (_rfidError == RfidError::OTHER) {
+					// Не специфическая ошибка при чтении
 					tftSetScreen(TftScreen::ErrReadCard{});
+					state = State::SHOW_RESULT;
+					PRINTL("state: WAIT_RECEIVER_CARD -> SHOW_RESULT");
+				}
+				else if (_rfidError == RfidError::CARD_ID_EMPTY) {
+					// Считана карта с cardId = 0
+					tftSetScreen(TftScreen::ErrReadCardIdEmpty{});
 					state = State::SHOW_RESULT;
 					PRINTL("state: WAIT_RECEIVER_CARD -> SHOW_RESULT");
 				}
@@ -300,10 +312,10 @@ void loop() {
 
 		// Выполнение перевода -------------------------------------------------------------------------------------------------------------------------------------
 		case State::TRANSFER_BALANCE:
-			_errCode = mysqlTransferBalance(senderCardId, receiverCardId, amount, vostokMode);
-			mysqlPrintErrCode(_errCode);
+			_mysqlError = mysqlTransferBalance(senderCardId, receiverCardId, amount, vostokMode);
+			mysqlPrintErrCode(_mysqlError);
 			resetInactiveTimer = true;
-			switch (_errCode) {
+			switch (_mysqlError) {
 			case MySQLError::NO_ERROR:
 				// Успешный перевод
 				tftSetScreen(TftScreen::TransSuccess{});

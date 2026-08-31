@@ -38,7 +38,7 @@ namespace TftScreen {
 	struct Connecting {};								// Подключение к WiFi / Ethernet (только при запуске)
 	struct Main {};										// Главный экран с временем
 	struct ReadOk {};									// Карты прочитана, выбор дальнейшего действия
-	struct ErrReadCard {};								// Ошибка чтения карты - поднесите снова
+	struct ErrReadCard {};								// Ошибка чтения карты
 	struct ErrUserNotFound {};							// Ошибка при обращении к БД "пользователь не найден"
 	struct Balance {									// Отображение имени и баланса
 		String name = "< INIT >";						// Имя пользователя для отображения
@@ -56,6 +56,7 @@ namespace TftScreen {
 	struct Test {};										// Для тестирования
 	struct ErrTransZero {};								// Ошибка при переводе "недостаточно средств"
 	struct ErrTransOverflow {};							// Ошибка при переводе "переполнение получателя"
+	struct ErrReadCardIdEmpty {};						// Ошибка чтения карты - у карты cardId = 0
 }
 
 // Экраны меню для переменной tftActualScreen
@@ -75,7 +76,8 @@ enum class TftActualScreen: uint8_t {
 	STARTUP_OK,
 	TEST,
 	ERR_TRANS_ZERO,
-	ERR_TRANS_OVERFLOW
+	ERR_TRANS_OVERFLOW,
+	ERR_READ_CARD_ID_EMPTY
 };
 
 TftActualScreen tftActualScreen 
@@ -818,6 +820,21 @@ void tftSetScreen(const TftScreen::ErrTransOverflow& screen) {
 		"ПРЕДЕЛ",
 		"СУММЫ У",
 		"ПОЛУЧАТЕЛЯ"
+	);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+// Переход на экран, принимает тип экрана и необходимые аргументы для наличии
+// Пример вызова: tftSetScreen(TftScreen::Balance{name,balance}); или tftSetScreen(TftScreen::Connecting{});
+void tftSetScreen(const TftScreen::ErrReadCardIdEmpty& screen) {
+	tftActualScreen = TftActualScreen::ERR_READ_CARD_ID_EMPTY;
+	tftClearScreen(TFT_COLOR_BACK_ERROR,TFT_COLOR_TEXT_ERROR);
+	tftPrintLines(TftPrintLinesOptions{},
+		"КАРТА НЕ",
+		"ПРИВЯЗАНА",
+		"СООБЩИ",
+		"МАСТЕРУ"
 	);
 }
 
