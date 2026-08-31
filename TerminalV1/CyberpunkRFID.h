@@ -128,7 +128,7 @@ bool checkAndReadRfid(uint64_t& cardId) {
 void rfidProcessing() {
 
     uint64_t _cardId = 0;                           // cardId пользователя, метка которого только что была считана
-    uint64_t prevCardId = 0;						// cardId пользователя, метка которого была считана до этого
+    static uint64_t prevCardId = 0;					// cardId пользователя, метка которого была считана до этого
 
 	rfidReadError = checkAndReadRfid(_cardId);
 
