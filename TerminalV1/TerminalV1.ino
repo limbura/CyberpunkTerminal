@@ -56,7 +56,7 @@ void stateReset() {
 	amount = 0;
 	balance = 0;
 	name = "";
-	PRINTL("state: stateReset()");
+	PRINTL("state: stateReset");
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -172,7 +172,11 @@ void loop() {
 
 		// Ожидание карты ------------------------------------------------------------------------------------------------------------------------------------------
 		case State::SHOW_RESULT:											// При SHOW_RESULT когда показывается другой экран также уже можно прикладывать новые карты
-			stateReset();
+			senderCardId = 0;
+			receiverCardId = 0;
+			amount = 0;
+			balance = 0;
+			name = "";
 		case State::WAIT_SENDER_CARD:
 			_readError = false;
 			if (rfidIsNewAvailable(_readError, senderCardId)) {
@@ -362,8 +366,8 @@ void loop() {
 	resetInactiveTimer = false;
 	if (inactiveTimer.Q()) {
 		tftSetScreen(TftScreen::Main{});
+		PRINTL("state: INACTIVE TIMEOUT");
 		stateReset();
-		PRINTL("state: inactive timeout");
 	}
 
 	// WiFi ========================================================================================================================================================

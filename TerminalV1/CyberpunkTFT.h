@@ -802,7 +802,7 @@ void tftSetScreen(const TftScreen::ErrTransZero& screen) {
 	tftClearScreen(TFT_COLOR_BACK_ERROR,TFT_COLOR_TEXT_ERROR);
 	tftPrintLines(TftPrintLinesOptions{},
 		"НЕДОС-",
-		"ТАТОЧНО"
+		"ТАТОЧНО",
 		"СРЕДСТВ"
 	);
 }
