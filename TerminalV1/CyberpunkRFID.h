@@ -17,10 +17,14 @@
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 MFRC522		rfid(PIN_RFID_SS, PIN_RFID_RST);		// Объект rfid модуля
-bool		rfidReadError		= false;			// Метку так и не удалось прочитать без ошибок в течении RFID_READ_RETRY_TIMEOUT сек
-bool		newReadError		= false;			// Фронт чтения новой метки с ошибкой
-bool		newReadOk			= false;			// Фронт успешного чтения новой метки
 uint64_t	rfidCardId			= 0;				// Считанный cardId (активен 1 цикл в момент считывания, остальное время = 0)
+
+enum class RfidEvent {								// События чтение метки
+	NONE,											// В этом цикле программы новых событий по чтению меток нет
+	OK,												// Результат чтения - успех, состояние держится 1 цикл
+	ERROR											// Результат чтения - ошибка (после всех повторных попыток), состояние держится 1 цикл
+};
+static RfidEvent rfidEvent = RfidEvent::NONE;		// Текущее событие
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // ФУКЦИИ //
@@ -36,14 +40,15 @@ void rfidInit() {
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-// Проверяет наличие RFID метки, при наличии читает младшие 8 байт указанного блока в cardId. 
-// cardId=0 = нет метки, удерживается поднесенной уже прочитанная метка или ошибка при чтении
-// Возвращает ошибку чтения метки
-// Должна вызываться каждый цикл. Может возвращать cardId несколько циклов подряд, требуется внешняя детекция фронта нового считывания
-bool checkAndReadRfid(uint64_t& cardId) {
+// Проверяет наличие RFID метки не в состоянии HALT, при наличии читает младшие 8 байт указанного блока в cardId
+// При успешном чтении переводит метку в HALT
+// Возвращает TRUE если метка считана (успешно или с ошибкой)
+// Записывает error если метка считана с ошибкой и cardId если без ошибок
+// Должна вызываться каждый цикл
+bool checkAndReadRfid(bool& error, uint64_t& cardId) {
 
     MFRC522::StatusCode _rfidStatus;	   			// Объект статуса радиометки
-    bool _error = false;                            // Ошибка выполнения функции
+    error = false;                            	// Инициализация ошибки чтения метки
     cardId = 0;                                     // Инициализация cardId
 
     // Перезагружаем модуль каждую секунду для борьбы с его зависанием
@@ -93,37 +98,37 @@ bool checkAndReadRfid(uint64_t& cardId) {
                         _cardId = (_cardId << 8) | _dataBlock[_i];
                     }
 					if (_cardId == 0) {
-						// Метка считана успешно, но ее cardId 0
-						_error = true;
+						// Метка считана успешно, но ее cardId нулевой (не был прописан id в нужное место карты)
+						error = true;
 					}
 					else {
 						// Метка считана успешно, cardid не нулевой
 						cardId = _cardId;
+						rfid.PICC_HaltA();                                                      // Перевести метку в HALT чтобы она не считывалась снова, больше работать с ней не надо
 					}
-                    rfid.PICC_HaltA();                                                      // Перевести метку в HALT чтобы она не считывалась снова, больше работать с ней не надо
                 }
                 else {
                     // Ошибка чтения блока данных RFID_CARD_ID_BLOCK_NO
                     PRINTL3("checkAndReadRfid: Ошибка чтения блока ",RFID_CARD_ID_BLOCK_NO,".");
-                    _error = true;
+                    error = true;
                 }
             }
             else {
                 // Аутентификация не успешна
                 PRINTL2("checkAndReadRfid: Ошибка аутентификации при доступе к сектору. Статус: ", _rfidStatus);
-                _error = true;
+                error = true;
             }
         }
         else {
             // Попытка прочитать метку не успешна
             PRINTL("checkAndReadRfid: Ошибка чтения метки.");
-            _error = true;
+            error = true;
         }
         // Завершение работы с меткой
         rfid.PCD_StopCrypto1();
     }
 
-    return _error;
+    return (error || cardId != 0);	// Возвращает TRUE если метка считана успешно либо с ошибкой
 
 }
 
@@ -132,61 +137,70 @@ bool checkAndReadRfid(uint64_t& cardId) {
 // Работа RFID считывателя, вызывать каждый цикл
 void rfidProcessing() {
 
-    uint64_t _cardId = 0;									// cardId пользователя, метка которого только что была считана
-    static uint64_t prevCardId = 0;							// cardId пользователя, метка которого была считана до этого
-	static uint16_t readRetries = 0;						// Счетчик числа новых попыток при ошибках чтения
-	newReadOk = false;										// Инициализация фронта нового успешного считывания
+	uint64_t 		_cardId 		= 0;					// cardId пользователя, метка которого только что была считана
+    static uint64_t prevCardId 		= 0;					// cardId пользователя, метка которого была считана до этого
+	static uint16_t readRetries 	= 0;					// Счетчик числа новых попыток при ошибках чтения
+	static bool 	rereadingLock 	= false;				// Блокировка чтения той же карты второй раз подряд на некоторое время во избежании повторного чтения при нестабильном приеме
 
-	bool _rfidReadError = checkAndReadRfid(_cardId);		// Проверка наличия и попытка чтения меток
+	// Проверка наличия и попытка чтения меток (должно вызываться каждый цикл), получение факта чтения метки, наличие ошибки, cardId
+	bool _readError = false;
+	bool _readFlag = checkAndReadRfid(_readError, _cardId);
 
-    bool _cardReadFlag = (_cardId != 0) || _rfidReadError;	// Метка считана - успешно или с ошибкой
+	rfidEvent = RfidEvent::NONE;							// Сброс событий с прошлого цикла программы
+	rfidCardId = 0;											// Инициализация rfidCardId
 
-	// Проверка была ли считана метка
-	rfidCardId = 0;
-	if (_cardReadFlag) {
-		// Метка считана
-		if (_rfidReadError) {
-            // Метка считана с ошибкой
+	// Проверка результатов чтения метки
+	if (_readFlag) {
+		// Метка прочитана
+		if (_readError) {
+			// Метка прочитана с ошибкой
 			readRetries++;									// Инкрементировать счетчик числа попыток
 			if (readRetries >= RFID_READ_RETRIES) {
 				// Превышено число попыток чтения
-				rfidReadError = true;						// Установить состояние ошибки чтения
-				readRetries = 0;
-				// rfid.PICC_HaltA(); ?? Мб стоит перевести метку в HALT чтобы новые попытки не продолжались? Или если попытки продолжатся даже после ошибки и таки считают метку это ок?
+				rfidEvent = RfidEvent::ERROR;
 			}
-        }
+		}
 		else {
-			// Метка считана успешно
+			// Метка прочитана без ошибок
 			readRetries = 0;
-			rfidReadError = false;							// Сбросить состояние ошибки чтения
 			if (_cardId != prevCardId) {
-				// Это не повторное считывание той же метки
-				prevCardId = _cardId;
-				newReadOk = true;
-				PRINTL2("rfidProcessing: успешное чтение новой метки, cardId = ",_cardId);
-				rfidCardId = _cardId;
+				// Это не повторное считывание той же метки / либо уже разрешено повторное считывание после таймаута rereadingTimer
+				rfidEvent = RfidEvent::OK;
 			}
 		}
 	}
 
-    // Пауза после нового считывания чтобы при нестабильном приеме метка не считалась еще раз
-	static TonTimer afterReadPauseTimer;
-	afterReadPauseTimer.Parameters(prevCardId != 0 || rfidReadError, RFID_AFTER_READ_PAUSE, TimeFormat::Seconds);
-	if (afterReadPauseTimer.Q()) {
-		// Пауза после нового считывания завершена
-		prevCardId = 0;
-		readRetries = 0;
-		rfidReadError = false;
+	// Чтение успешно
+	if (rfidEvent == RfidEvent::OK) {
+		prevCardId = _cardId;
+		rfidCardId = _cardId;
+		rereadingLock = true;
+		PRINTL2("rfidProcessing: успешное чтение новой метки, cardId = ",_cardId);
 	}
 
-	// Детекция фронта чтения новой метки с ошибкой
-	static bool readErrorTrg = false;
-	newReadError = false;
-	if (rfidReadError && !readErrorTrg) {
-		// Ошибка возникла
-		newReadError = true;
+	// Чтение не удалось даже после повторных попыток
+	else if (rfidEvent == RfidEvent::ERROR) {
+		readRetries = 0;
+		rfid.PICC_HaltA();									// Если ошибка - нужно убрать и заново прислонить метку, удалить эту строку если продолжать пытаться пока карту удерживают
+		PRINTL("rfidProcessing: ошибка чтения: не удалось прочитать метку после всех попыток");
 	}
-	readErrorTrg = rfidReadError;
+
+	// Таймер запрета повторной обработки той же карты. После паузы повторное поднесение той же карты считается новым чтением
+	static TonTimer rereadingTimer;
+	rereadingTimer.Parameters(rereadingLock, RFID_REREADING_TIMEOUT, TimeFormat::Seconds);
+	if (rereadingTimer.Q()) {
+		// Пауза после нового считывания завершена
+		prevCardId = 0;
+		rereadingLock = false;
+	}
+
+	// Таймер сброса числа попыток чтения если за некоторое время чтение так и не удалось либо не завершилось ошибкой
+	static TonTimer readRetriesResetTimer;
+	readRetriesResetTimer.Parameters(readRetries != 0, RFID_READ_RETRY_TIMEOUT, TimeFormat::Seconds);
+	if (readRetriesResetTimer.Q()) {
+		// За указанное время чтение так и не завершилось успехом или ошибкой
+		readRetries = 0;
+	}
 
 }
 
@@ -195,11 +209,11 @@ void rfidProcessing() {
 // Проверка есть ли новая метка, если да - возвращает наличие ошибки ее чтения и cardId (не 0 если чтение успешно)
 // Возвращает TRUE и значения только на 1 цикл когда метка считалась
 bool rfidIsNewAvailable(bool& readError, uint64_t& cardId) {
-	bool _newRead = newReadError || newReadOk;
+	bool _newRead = (rfidEvent == RfidEvent::OK) || (rfidEvent == RfidEvent::ERROR);
 
 	if (_newRead) {
 		// Новая метка прочитана
-		readError = newReadError;
+		readError = (rfidEvent == RfidEvent::ERROR);
 		cardId = rfidCardId;
 	}
 	else {
@@ -208,7 +222,7 @@ bool rfidIsNewAvailable(bool& readError, uint64_t& cardId) {
 		cardId = 0;
 	}
 
-	return (_newRead);
+	return _newRead;
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
