@@ -801,7 +801,8 @@ void tftSetScreen(const TftScreen::ErrTransZero& screen) {
 	tftActualScreen = TftActualScreen::ERR_TRANS_ZERO;
 	tftClearScreen(TFT_COLOR_BACK_ERROR,TFT_COLOR_TEXT_ERROR);
 	tftPrintLines(TftPrintLinesOptions{},
-		"НЕДОСТАТОЧНО",
+		"НЕДОС-",
+		"ТАТОЧНО"
 		"СРЕДСТВ"
 	);
 }

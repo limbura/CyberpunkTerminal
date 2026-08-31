@@ -171,8 +171,9 @@ void loop() {
 		switch (state) {
 
 		// Ожидание карты ------------------------------------------------------------------------------------------------------------------------------------------
-		case State::WAIT_SENDER_CARD:
 		case State::SHOW_RESULT:											// При SHOW_RESULT когда показывается другой экран также уже можно прикладывать новые карты
+			stateReset();
+		case State::WAIT_SENDER_CARD:
 			_readError = false;
 			if (rfidIsNewAvailable(_readError, senderCardId)) {
 				// Считана новая метка
@@ -260,6 +261,7 @@ void loop() {
 						// Даже если после округления в большую сторону amount превысит INT32_MAX, то он uint32 и это будет обработано ошибкой процедуры БД
 						amount = ((amount + 50) / 100) * 100;
 					}
+					tftSetScreen(TftScreen::TransReceiverCard{});
 					state = State::WAIT_RECEIVER_CARD;
 					PRINTL("state: WAIT_INPUT_AMOUNT -> WAIT_RECEIVER_CARD");
 				}
@@ -361,6 +363,7 @@ void loop() {
 	if (inactiveTimer.Q()) {
 		tftSetScreen(TftScreen::Main{});
 		stateReset();
+		PRINTL("state: inactive timeout");
 	}
 
 	// WiFi ========================================================================================================================================================
