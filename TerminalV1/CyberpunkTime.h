@@ -11,30 +11,41 @@ bool 		timeSyncFailReported 	= false;				// Сообщение о неудачн
 bool 		timeInitialized 		= false;				// После запуска устройства первоначальная синхронизация выполнена
 
 // Работа часов, вызывать каждый цикл
-void timeProcessing() {
+// isMysqlConnected - наличие связи с БД для синхронизации
+void timeProcessing(bool isMysqlConnected) {
     if ((millis()-timeSyncMillis >= timeSyncInterval) || !timeInitialized) {
 		// С момента прошлой синхронизации прошло более TIME_SYNC_INTERVAL, либо это первоначальная синхронизация после запуска устройства
-		uint32_t _newTimeFromServer;									// Время полученное от сервера
-		MySQLError _errCode = mysqlGetTime(_newTimeFromServer);			// Получить время с сервера
-		if (_errCode == MySQLError::NO_ERROR) {
-			// Время успешно получено
-			PRINTL2("timeProcessing: успешная синхронизация времени с БД: ", _newTimeFromServer);
-			timeServer = _newTimeFromServer;
-            timeSyncMillis = millis();
-			timeSyncFailReported = false;
-			if (!timeInitialized) {
-				// Это первая синхронизация после запуска устройства
-				timeInitialized = true;
-				timeSyncInterval = timeSyncInterval + random(0,TIME_SYNC_RANDOM);
-				PRINTL2("timeProcessing: установлен интервал синхронизации времени с БД (мс): ", timeSyncInterval);
+		if (isMysqlConnected) {
+			uint32_t _newTimeFromServer;									// Время полученное от сервера
+			MySQLError _errCode = mysqlGetTime(_newTimeFromServer);			// Получить время с сервера
+			if (_errCode == MySQLError::NO_ERROR) {
+				// Время успешно получено
+				PRINTL2("timeProcessing: успешная синхронизация времени с БД: ", _newTimeFromServer);
+				timeServer = _newTimeFromServer;
+				timeSyncMillis = millis();
+				timeSyncFailReported = false;
+				if (!timeInitialized) {
+					// Это первая синхронизация после запуска устройства
+					timeInitialized = true;
+					timeSyncInterval = timeSyncInterval + random(0,TIME_SYNC_RANDOM);
+					PRINTL2("timeProcessing: установлен интервал синхронизации времени с БД (мс): ", timeSyncInterval);
+				}
+			}
+			else {
+				// Ошибка при получении времени - в следующий цикл попытаться снова
+				if (!timeSyncFailReported) {
+					// Сообщение об ошибке еще не выводилось
+					PRINT("timeProcessing: ошибка синхронизации времени с БД, новая попытка каждый цикл. ");
+					mysqlPrintErrCode(_errCode);
+					timeSyncFailReported = true;
+				}
 			}
 		}
 		else {
-			// Ошибка при получении времени - в следующий цикл попытаться снова
+			// Требуется синхронизация, но нет связи с БД
 			if (!timeSyncFailReported) {
 				// Сообщение об ошибке еще не выводилось
-				PRINT("timeProcessing: ошибка синхронизации времени с БД, новая попытка каждый цикл. ");
-				mysqlPrintErrCode(_errCode);
+				PRINT("timeProcessing: требуется синхронизация времени, но нет связи с БД.");
 				timeSyncFailReported = true;
 			}
 		}

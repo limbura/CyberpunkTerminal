@@ -143,28 +143,22 @@ void loop() {
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 	mysqlProcessing(WiFi.status() == WL_CONNECTED);		// Открыть и поддерживать соединение с БД
-	timeProcessing();									// Вычисление и синхронизация с БД времени
+	bool _linkOk = (WiFi.status() == WL_CONNECTED) && mysqlIsConnected();
+	timeProcessing(_linkOk);							// Вычисление и синхронизация с БД времени
 	tftProcessing(timeGetUnixTime(), amount);			// TFT дисплей
 	rfidProcessing();									// RFID считыватель
 
 	// Обработка пропажи и появления связи (переход на главный экран после запуска осуществляется здесь) ===========================================================
 	static bool prevLinkOk = false;
-	bool _linkOk = (WiFi.status() == WL_CONNECTED) && mysqlIsConnected();
 	if (!_linkOk && prevLinkOk) {
 		// Исчезновение связи
 		PRINTL4("Нет связи. WiFi.status = ", WiFi.status(), ", mysqlIsConnected = ", mysqlIsConnected());
-		//////////
-		PRINTL2("millis = ",millis());
-		//////////
 		tftSetScreen(TftScreen::ErrLink{});
 		stateReset();
 	}
 	if (_linkOk && !prevLinkOk) {
 		// Появление связи
 		PRINTL4("Восстановление связи. WiFi.status = ", WiFi.status(), ", mysqlIsConnected = ", mysqlIsConnected());
-		//////////
-		PRINTL2("millis = ",millis());
-		//////////
 		tftSetScreen(TftScreen::Main{});
 	}
 	prevLinkOk = _linkOk;
@@ -360,12 +354,6 @@ void loop() {
 			}
 			break;
 
-		// Бездействие в ожидании сброса состояния по таймеру ------------------------------------------------------------------------------------------------------
-		// default:
-		// 	stateReset();
-		// 	PRINTL("state: НЕИЗВЕСТНОЕ СОСТОЯНИЕ!");
-		// 	break;
-
 		// Неизвестное состояние -----------------------------------------------------------------------------------------------------------------------------------
 		default:
 			stateReset();
@@ -439,16 +427,13 @@ void loop() {
 // ОБРАБОТЧИК СОБЫТИЙ WIFI //
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-void wifiEvent(WiFiEvent_t event)
+void wifiEvent(WiFiEvent_t event, WiFiEventInfo_t info)
 {
     switch (event)
     {
         case ARDUINO_EVENT_WIFI_STA_DISCONNECTED:
-            PRINTL("WiFi Event: отключен.");
+           	PRINTL2("WiFi Event: отключен. reason = ", info.wifi_sta_disconnected.reason);
             //WiFi.reconnect();
-			//////////
-			PRINTL2("millis = ",millis());
-			//////////
             break;
 		case ARDUINO_EVENT_WIFI_STA_GOT_IP:
             PRINTL2("WiFi Event: подключен. IP: ", WiFi.localIP());
@@ -458,9 +443,6 @@ void wifiEvent(WiFiEvent_t event)
             break;
 		default:
 			PRINTL2("WiFi Event: ",event);
-			//////////
-			PRINTL2("millis = ",millis());
-			//////////
 			break;
     }
 }
