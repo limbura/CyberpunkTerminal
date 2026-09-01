@@ -152,11 +152,19 @@ void loop() {
 	bool _linkOk = (WiFi.status() == WL_CONNECTED) && mysqlIsConnected();
 	if (!_linkOk && prevLinkOk) {
 		// Исчезновение связи
+		PRINTL4("Нет связи. WiFi.status = ", WiFi.status(), ", mysqlIsConnected = ", mysqlIsConnected());
+		//////////
+		PRINTL2("millis = ",millis());
+		//////////
 		tftSetScreen(TftScreen::ErrLink{});
 		stateReset();
 	}
 	if (_linkOk && !prevLinkOk) {
 		// Появление связи
+		PRINTL4("Восстановление связи. WiFi.status = ", WiFi.status(), ", mysqlIsConnected = ", mysqlIsConnected());
+		//////////
+		PRINTL2("millis = ",millis());
+		//////////
 		tftSetScreen(TftScreen::Main{});
 	}
 	prevLinkOk = _linkOk;
@@ -382,6 +390,13 @@ void loop() {
 		stateReset();
 	}
 
+	// Диагностика в Serial ========================================================================================================================================
+
+	// Просто печатает обратно строку, которкую получает - для разделителей чтобы в логах лучше понимать
+	if (Serial.available()) {
+		Serial.println(Serial.readStringUntil('\n'));
+	}
+
 	// WiFi ========================================================================================================================================================
 
 	// Переподключение WiFi при проблемах связи
@@ -410,6 +425,14 @@ void loop() {
 		}
 	}
 
+	////////////////////
+	if (wifiReconnecting) {
+		PRINTL2("WiFi check: status=", WiFi.status());
+		PRINTL2("WiFi check: mysql=", mysqlIsConnected());
+		PRINTL2("WiFi check: timer==", wifiReconnectTimer.Q());
+	}
+	////////////////////
+
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -421,8 +444,23 @@ void wifiEvent(WiFiEvent_t event)
     switch (event)
     {
         case ARDUINO_EVENT_WIFI_STA_DISCONNECTED:
-            PRINTL("Отключен от WiFi.");
+            PRINTL("WiFi Event: отключен.");
             //WiFi.reconnect();
+			//////////
+			PRINTL2("millis = ",millis());
+			//////////
             break;
+		case ARDUINO_EVENT_WIFI_STA_GOT_IP:
+            PRINTL2("WiFi Event: подключен. IP: ", WiFi.localIP());
+			//////////
+			PRINTL2("millis = ",millis());
+			//////////
+            break;
+		default:
+			PRINTL2("WiFi Event: ",event);
+			//////////
+			PRINTL2("millis = ",millis());
+			//////////
+			break;
     }
 }

@@ -14,7 +14,7 @@ bool 		timeInitialized 		= false;				// После запуска устройс
 void timeProcessing() {
     if ((millis()-timeSyncMillis >= timeSyncInterval) || !timeInitialized) {
 		// С момента прошлой синхронизации прошло более TIME_SYNC_INTERVAL, либо это первоначальная синхронизация после запуска устройства
-		uint32_t _newTimeFromServer;											// Время полученное от сервера
+		uint32_t _newTimeFromServer;									// Время полученное от сервера
 		MySQLError _errCode = mysqlGetTime(_newTimeFromServer);			// Получить время с сервера
 		if (_errCode == MySQLError::NO_ERROR) {
 			// Время успешно получено
