@@ -816,7 +816,7 @@ void tftSetScreen(const TftScreen::ErrTransOverflow& screen) {
 	tftActualScreen = TftActualScreen::ERR_TRANS_OVERFLOW;
 	tftClearScreen(TFT_COLOR_BACK_ERROR,TFT_COLOR_TEXT_ERROR);
 	tftPrintLines(TftPrintLinesOptions{},
-		"ПРЕВЫШЕН"
+		"ПРЕВЫШЕН",
 		"ПРЕДЕЛ",
 		"СУММЫ У",
 		"ПОЛУЧАТЕЛЯ"
