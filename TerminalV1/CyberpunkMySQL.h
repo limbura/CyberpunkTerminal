@@ -149,7 +149,7 @@ MySQLError mysqlGetTime(uint32_t& time) {
     // Выполнить запрос
 	if (_mysqlQueryMem.execute(_request.c_str())) {
         // Успешное выполнение запроса
-        // Прочитать в ответе колонки, 0ю строку
+        // Прочитать в ответе колонки и строки
         column_names *_cols = _mysqlQueryMem.get_columns();
         row_values *_row = _mysqlQueryMem.get_next_row();
         if ((_row != NULL) && (_cols != NULL) ) {
@@ -231,75 +231,82 @@ MySQLError mysqlReadBalanceAndName(uint64_t cardId, bool sourceLosa, int32_t& ba
     // Выполнить запрос
 	if (_mysqlQueryMem.execute(_request.c_str())) {
         // Успешное выполнение запроса
-        // Прочитать в ответе колонки, 0ю строку
+        // Прочитать в ответе колонки и строки
         column_names *_cols = _mysqlQueryMem.get_columns();
         row_values *_row = _mysqlQueryMem.get_next_row();
-        if ((_row != NULL) && (_cols != NULL) ) {
-            // Данные есть
-            char* _strBalance = _row->values[0];		// Первая колонка - баланс
-			char* _strName = _row->values[1];			// Вторая колонка - имя
-            // Проверка значения баланса
-            if (_strBalance == nullptr || _strBalance[0] == '\0') {
-                // Значение баланса пустое
-                ESP32_MYSQL_DISPLAY("mysqlReadBalanceAndName: БД вернула пустое значение баланса.");
-                _errCode = MySQLError::NO_ERROR;
-            }
-            else {
-                // Значение баланса не пустое
-                char* _endPtr;
-                int64_t _int64value = strtol(_strBalance, &_endPtr, 10);    // Конвертация в long, в endPtr попадает место где остановился
-                if (*_endPtr != '\0') {
-                    // Значение баланса не является числом
-                    ESP32_MYSQL_DISPLAY1("mysqlReadBalanceAndName: БД вернула значение баланса, не являющееся числом: ",_strBalance);
+        if (_cols!= NULL) {
+            if (_row != NULL) {
+                // Колонки в ответе есть, строки есть - данные есть
+                char* _strBalance = _row->values[0];		// Первая колонка - баланс
+                char* _strName = _row->values[1];			// Вторая колонка - имя
+                // Проверка значения баланса
+                if (_strBalance == nullptr || _strBalance[0] == '\0') {
+                    // Значение баланса пустое
+                    ESP32_MYSQL_DISPLAY("mysqlReadBalanceAndName: БД вернула пустое значение баланса.");
                     _errCode = MySQLError::NO_ERROR;
                 }
                 else {
-                    // Значение баланса является числом, проверка что оно влезает в int32
-                    if (_int64value < INT32_MIN || _int64value > INT32_MAX) {
-                        // Значение вне диапазона
-                        ESP32_MYSQL_DISPLAY1("mysqlReadBalanceAndName: БД вернула баланс вне диапазона int32: ",_strBalance);
+                    // Значение баланса не пустое
+                    char* _endPtr;
+                    int64_t _int64value = strtol(_strBalance, &_endPtr, 10);    // Конвертация в long, в endPtr попадает место где остановился
+                    if (*_endPtr != '\0') {
+                        // Значение баланса не является числом
+                        ESP32_MYSQL_DISPLAY1("mysqlReadBalanceAndName: БД вернула значение баланса, не являющееся числом: ",_strBalance);
                         _errCode = MySQLError::NO_ERROR;
                     }
                     else {
-                        // Значение баланса в диапазоне
-                        balance = (int32_t)_int64value;
-						// Проверка значения имени
-						if (_strName == nullptr) {
-							// Значение имени пустое
-							ESP32_MYSQL_DISPLAY("mysqlReadBalanceAndName: БД вернула NULL вместо имени.");
-                        	_errCode = MySQLError::NO_ERROR;
-						}
-						else {
-							// Значение имени не пустое
-							if (_strName[0] == '\0') {
-								// Имя не заполнено (пустая строка)
-								ESP32_MYSQL_DISPLAY("mysqlReadBalanceAndName: поле имени не заполнено.");
-                        	    _errCode = MySQLError::NO_ERROR;
-							}
-							else {
-								name = String(_strName);
-							}
-							// Все проверки завершены, чтение успешно
-							ESP32_MYSQL_DISPLAY3("mysqlReadBalanceAndName: чтение успешно: ", name, " , ", balance);
-                        	_errCode = MySQLError::NO_ERROR;
-						}
+                        // Значение баланса является числом, проверка что оно влезает в int32
+                        if (_int64value < INT32_MIN || _int64value > INT32_MAX) {
+                            // Значение вне диапазона
+                            ESP32_MYSQL_DISPLAY1("mysqlReadBalanceAndName: БД вернула баланс вне диапазона int32: ",_strBalance);
+                            _errCode = MySQLError::NO_ERROR;
+                        }
+                        else {
+                            // Значение баланса в диапазоне
+                            balance = (int32_t)_int64value;
+                            // Проверка значения имени
+                            if (_strName == nullptr) {
+                                // Значение имени пустое
+                                ESP32_MYSQL_DISPLAY("mysqlReadBalanceAndName: БД вернула NULL вместо имени.");
+                                _errCode = MySQLError::NO_ERROR;
+                            }
+                            else {
+                                // Значение имени не пустое
+                                if (_strName[0] == '\0') {
+                                    // Имя не заполнено (пустая строка)
+                                    ESP32_MYSQL_DISPLAY("mysqlReadBalanceAndName: поле имени не заполнено.");
+                                    _errCode = MySQLError::NO_ERROR;
+                                }
+                                else {
+                                    name = String(_strName);
+                                }
+                                // Все проверки завершены, чтение успешно
+                                ESP32_MYSQL_DISPLAY3("mysqlReadBalanceAndName: чтение успешно: ", name, " , ", balance);
+                                _errCode = MySQLError::NO_ERROR;
+                            }
+                        }
+                    }
+                }
+                // Дочитать результат SELECT до конца чтобы данные не остались в буфере и не вышли в начале следующего запроса
+                uint32_t _dataCounter = 0;
+                while (_mysqlQueryMem.get_next_row() != NULL) {
+                    // Вызывать get_next_row пока она не вернет NULL 
+                    _dataCounter++;
+                    if (_dataCounter > 2) {
+                        ESP32_MYSQL_DISPLAY("mysqlReadBalanceAndName: в ответ на запрос пришло слишком много данных, проверь код процедуры, БД, уникальность card_id!");
                     }
                 }
             }
+            else {
+                // Строк нет
+                ESP32_MYSQL_DISPLAY("mysqlReadBalanceAndName: в ответе нет значения / SELECT не нашел ни одной строки.");
+                _errCode = MySQLError::SENDER_NOT_FOUND;
+            }
         }
         else {
-            // Данных нет
-            ESP32_MYSQL_DISPLAY("mysqlReadBalanceAndName: в ответе нет значения / SELECT не нашел ни одной строки.");
-            _errCode = MySQLError::SENDER_NOT_FOUND;
-        }
-        // Дочитать результат SELECT до конца чтобы данные не остались в буфере и не вышли в начале следующего запроса
-        uint32_t _dataCounter = 0;
-        while (_mysqlQueryMem.get_next_row() != NULL) {
-            // Вызывать get_next_row пока она не вернет NULL 
-            _dataCounter++;
-            if (_dataCounter > 2) {
-                ESP32_MYSQL_DISPLAY("mysqlReadBalanceAndName: в ответ на запрос пришло слишком много данных, проверь код процедуры, БД, уникальность card_id!");
-            }
+            // Колонок нет
+            ESP32_MYSQL_DISPLAY("mysqlReadBalanceAndName: в ответе нет колонок.");
+            _errCode = MySQLError::INCORRECT_DATA;
         }
 	}
     else {

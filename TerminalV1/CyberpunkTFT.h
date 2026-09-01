@@ -831,8 +831,8 @@ void tftSetScreen(const TftScreen::ErrReadCardIdEmpty& screen) {
 	tftActualScreen = TftActualScreen::ERR_READ_CARD_ID_EMPTY;
 	tftClearScreen(TFT_COLOR_BACK_ERROR,TFT_COLOR_TEXT_ERROR);
 	tftPrintLines(TftPrintLinesOptions{},
-		"КАРТА НЕ",
-		"ПРИВЯЗАНА",
+		"CARD ID",
+		"НЕ ЗАПИСАН",
 		"СООБЩИ",
 		"МАСТЕРУ"
 	);
