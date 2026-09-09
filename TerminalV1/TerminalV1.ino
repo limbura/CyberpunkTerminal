@@ -31,7 +31,7 @@ uint64_t 		receiverCardId 		= 0;				// card id получателя перево
 uint32_t 		amount 				= 0;				// Сумма перевода
 int32_t 		balance 			= 0;				// Баланс на счету
 String 			name 				= "";				// Имя пользователя
-bool 			resetInactiveTimer = false;				// Флаг обнуления таймер сброса состояния терминала в исходное
+bool 			resetInactiveTimer 	= false;			// Флаг обнуления таймер сброса состояния терминала в исходное
 
 enum class State {										// Состояния алгоритма терминала
 	WAIT_SENDER_CARD,									// Ожидание первой карты - отправителя
