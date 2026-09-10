@@ -7,7 +7,7 @@
 #include "SimpleSerialPrint.h"							// Вывод в serial от Ереси
 #include "CyberpunkMySQL.h"								// Методы для работы со стражной MySQL базой от Ереси
 #include "CyberpunkRFID.h"								// Методы для работы с RFID от Ереси
-#include "Keypad.h"										// Матричный дисплей
+#include "Keypad.h"										// Матричная клавиатура
 #include "TonTimer.h"									// TON timer
 #include <buildTime.h>									// Дата время компиляции
 #include <Preferences.h>								// Энергонезависимая память EEPROM Preferences (NVS)
@@ -31,7 +31,7 @@ uint64_t 		receiverCardId 		= 0;				// card id получателя перево
 uint32_t 		amount 				= 0;				// Сумма перевода
 int32_t 		balance 			= 0;				// Баланс на счету
 String 			name 				= "";				// Имя пользователя
-bool 			resetInactiveTimer 	= false;			// Флаг обнуления таймер сброса состояния терминала в исходное
+bool 			resetInactiveTimer 	= false;			// Флаг обнуления таймера сброса состояния терминала в исходное
 
 enum class State {										// Состояния алгоритма терминала
 	WAIT_SENDER_CARD,									// Ожидание первой карты - отправителя
