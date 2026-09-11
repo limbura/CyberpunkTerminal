@@ -16,6 +16,7 @@ const float INACTIVE_TIMEOUT			= 7.0;					// Время в сек после к�
 
 const char WIFI_SSID[]					= "SpiritusSancti1";	// network SSID (name)
 const char WIFI_PASSW[]					= "blackjack";			// network password
+const char WIFI_HOSTNAME[]				= "Terminal";			// network hostname
 
 // MySQL -----------------------------------------------------------------------------------------------------------------------------------------------------------
 

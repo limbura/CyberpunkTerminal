@@ -123,9 +123,8 @@ void setup() {
 	tftInit(vostokMode);
 
 	// WiFi ---------------------------------------------------------------------------------------------------------------------------------------------------------
+	WiFi.setHostname(WIFI_HOSTNAME);							// Задать имя устройства в сети
 	WiFi.onEvent(wifiEvent);									// Назначение обработчика для событий WiFi
-
-	// Диагностические сообщения
 	ESP32_MYSQL_DISPLAY1("Подключение WiFi к", WIFI_SSID);
 	tftSetScreen(TftScreen::Connecting{});
 	WiFi.begin(WIFI_SSID, WIFI_PASSW);
