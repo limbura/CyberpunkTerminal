@@ -15,6 +15,7 @@
 #include "CyberpunkTime.h"								// Время и часы от Ереси
 #include <esp_task_wdt.h>								// Вотчдог
 #include <WiFi.h>										// WiFi
+#include "CyberpunkBuzzer.h"							// Последовательности звуковых сигналов зуммера от Ереси
 
 // Глобальные переменные -------------------------------------------------------------------------------------------------------------------------------------------
 
@@ -141,38 +142,43 @@ void setup() {
 	}
 	ESP32_MYSQL_DISPLAY1(" Подключено к WiFi. IP:", WiFi.localIP());
 	tftSetScreen(TftScreen::StartupOk{});
+	buzzerPlay(BUZZER_SUCCESS_MAJOR);
 	PRINTL("======= Запуск завершен ======= ");
-	///////////+++
-	tone(2,2000,5000);
-	//////////+++
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 void loop() {
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+	// Обработка переферии =========================================================================================================================================
+
 	mysqlProcessing(WiFi.status() == WL_CONNECTED);		// Открыть и поддерживать соединение с БД
 	bool _linkOk = (WiFi.status() == WL_CONNECTED) && mysqlIsConnected();
 	timeProcessing(_linkOk);							// Вычисление и синхронизация с БД времени
 	tftProcessing(timeGetUnixTime(), amount);			// TFT дисплей
 	rfidProcessing();									// RFID считыватель
+	buzzerProcessing();									// Зуммер
 
 	// Обработка пропажи и появления связи (переход на главный экран после запуска осуществляется здесь) ===========================================================
+
 	static bool prevLinkOk = false;
 	if (!_linkOk && prevLinkOk) {
 		// Исчезновение связи
 		PRINTL4("Нет связи. WiFi.status = ", WiFi.status(), ", mysqlIsConnected = ", mysqlIsConnected());
 		tftSetScreen(TftScreen::ErrLink{});
+		buzzerPlay(BUZZER_ERROR_MAJOR);
 		stateReset();
 	}
 	if (_linkOk && !prevLinkOk) {
 		// Появление связи
 		PRINTL4("Восстановление связи. WiFi.status = ", WiFi.status(), ", mysqlIsConnected = ", mysqlIsConnected());
 		tftSetScreen(TftScreen::Main{});
+		buzzerPlay(BUZZER_SUCCESS_MAJOR);
 	}
 	prevLinkOk = _linkOk;
 
 	// Конечный автомат состояний терминала ========================================================================================================================
+
 	if (_linkOk) {
 		// Есть связь
 		RfidError _rfidError = RfidError::NO_ERROR;
@@ -197,12 +203,14 @@ void loop() {
 					// Не специфическая ошибка при чтении
 					tftSetScreen(TftScreen::ErrReadCard{});
 					state = State::SHOW_RESULT;
+					buzzerPlay(BUZZER_ERROR_MAJOR);
 					PRINTL("state: WAIT_SENDER_CARD -> SHOW_RESULT");
 				}
 				else if (_rfidError == RfidError::CARD_ID_EMPTY) {
 					// Считана карта с cardId = 0
 					tftSetScreen(TftScreen::ErrReadCardIdEmpty{});
 					state = State::SHOW_RESULT;
+					buzzerPlay(BUZZER_ERROR_MAJOR);
 					PRINTL("state: WAIT_SENDER_CARD -> SHOW_RESULT");
 				}
 				else {
@@ -223,18 +231,21 @@ void loop() {
 				// Успешное чтение
 				tftSetScreen(TftScreen::ReadOk{});
 				state = State::WAIT_SELECT_ACTION;
+				buzzerPlay(BUZZER_SUCCESS_MINOR);
 				PRINTL("state: GET_SENDER_DATA -> WAIT_SELECT_ACTION");
 				break;
 			case MySQLError::SENDER_NOT_FOUND:
 				// Пользователь не найден в БД
 				tftSetScreen(TftScreen::ErrUserNotFound{});
 				state = State::SHOW_RESULT;
+				buzzerPlay(BUZZER_ERROR_MAJOR);
 				PRINTL("state: GET_SENDER_DATA -> SHOW_RESULT");
 				break;
 			default:
 				// Любая другая ошибка
 				tftSetScreen(TftScreen::ErrOperation{""});
 				state = State::SHOW_RESULT;
+				buzzerPlay(BUZZER_ERROR_MAJOR);
 				PRINTL("state: GET_SENDER_DATA -> SHOW_RESULT");
 				break;
 			}
@@ -248,6 +259,7 @@ void loop() {
 				resetInactiveTimer = true;
 				tftSetScreen(TftScreen::Balance{name, balance});
 				state = State::SHOW_RESULT;
+				buzzerPlay(BUZZER_ACTION_OK);
 				PRINTL("state: WAIT_SELECT_ACTION -> SHOW_RESULT");
 			}
 			if (_keyPressed == '#') {
@@ -255,6 +267,7 @@ void loop() {
 				resetInactiveTimer = true;
 				tftSetScreen(TftScreen::TransAmount{});
 				state = State::WAIT_INPUT_AMOUNT;
+				buzzerPlay(BUZZER_ACTION_OK);
 				PRINTL("state: WAIT_SELECT_ACTION -> WAIT_INPUT_AMOUNT");
 			}
 			break;
@@ -272,6 +285,11 @@ void loop() {
 						// Число поместится на экран и не приведет к переполнению поля в БД которое INT32 - ввод такой суммы разрешен
 						amount = amount * 10 + _digit;			// Собрать вводимое в числовом представлении
 						PRINT(_keyPressed);
+						buzzerPlay(BUZZER_ACTION_OK);
+					}
+					else {
+						// Число не поместится на экран или приведет к переполнению - ввод такой суммы не разрешен
+						buzzerPlay(BUZZER_ACTION_DENIED);
 					}
 				}
 				else if (_keyPressed == '#') {
@@ -284,10 +302,12 @@ void loop() {
 					}
 					tftSetScreen(TftScreen::TransReceiverCard{});
 					state = State::WAIT_RECEIVER_CARD;
+					buzzerPlay(BUZZER_ACTION_OK);
 					PRINTL("state: WAIT_INPUT_AMOUNT -> WAIT_RECEIVER_CARD");
 				}
 				else if (_keyPressed == '*') {
 					// Нажата звездочка - очистка ввода
+					buzzerPlay(BUZZER_ACTION_OK);
 					ENTER;
 					PRINTL("Отмена ввода, ввод начинается заново.");
 					amount = 0;
@@ -305,12 +325,14 @@ void loop() {
 					// Не специфическая ошибка при чтении
 					tftSetScreen(TftScreen::ErrReadCard{});
 					state = State::SHOW_RESULT;
+					buzzerPlay(BUZZER_ERROR_MAJOR);
 					PRINTL("state: WAIT_RECEIVER_CARD -> SHOW_RESULT");
 				}
 				else if (_rfidError == RfidError::CARD_ID_EMPTY) {
 					// Считана карта с cardId = 0
 					tftSetScreen(TftScreen::ErrReadCardIdEmpty{});
 					state = State::SHOW_RESULT;
+					buzzerPlay(BUZZER_ERROR_MAJOR);
 					PRINTL("state: WAIT_RECEIVER_CARD -> SHOW_RESULT");
 				}
 				else {
@@ -331,6 +353,7 @@ void loop() {
 				// Успешный перевод
 				tftSetScreen(TftScreen::TransSuccess{});
 				state = State::SHOW_RESULT;
+				buzzerPlay(BUZZER_SUCCESS_MAJOR);
 				PRINTL("state: TRANSFER_BALANCE -> SHOW_RESULT");
 				break;
 			case MySQLError::SENDER_NOT_FOUND:
@@ -338,6 +361,7 @@ void loop() {
 				// Отправитель или получатель не найден в БД
 				tftSetScreen(TftScreen::ErrUserNotFound{});
 				state = State::SHOW_RESULT;
+				buzzerPlay(BUZZER_ERROR_MAJOR);
 				PRINTL("state: TRANSFER_BALANCE -> SHOW_RESULT");
 				break;
 			case MySQLError::ZERO_DENY:
@@ -345,6 +369,7 @@ void loop() {
 				amount = 0;		// Подготовка к переходу к прошлому экрану - на нем не должна отобразится прошлая сумма
 				tftSetScreen(TftScreen::ErrTransZero{});
 				state = State::SHOW_RESULT;
+				buzzerPlay(BUZZER_ERROR_MINOR);
 				PRINTL("state: TRANSFER_BALANCE -> SHOW_RESULT");
 				break;
 			case MySQLError::RECEIVER_OVERFLOW:
@@ -352,12 +377,14 @@ void loop() {
 				amount = 0;		// Подготовка к переходу к прошлому экрану - на нем не должна отобразится прошлая сумма
 				tftSetScreen(TftScreen::ErrTransOverflow{});
 				state = State::SHOW_RESULT;
+				buzzerPlay(BUZZER_ERROR_MAJOR);
 				PRINTL("state: TRANSFER_BALANCE -> SHOW_RESULT");
 				break;
 			default:
 				// Любая другая ошибка
 				tftSetScreen(TftScreen::ErrOperation{""});
 				state = State::SHOW_RESULT;
+				buzzerPlay(BUZZER_ERROR_MAJOR);
 				PRINTL("state: TRANSFER_BALANCE -> SHOW_RESULT");
 				break;
 			}
@@ -373,6 +400,7 @@ void loop() {
 	} // linkOk
 
 	// Сброс состояния в исходное по таймауту неактивности =========================================================================================================
+
 	static TonTimer inactiveTimer;
 	bool _inactiveTimerOn = true;						// Таймер считает
 	if (resetInactiveTimer || state == State::WAIT_SENDER_CARD || !_linkOk) {
@@ -385,6 +413,7 @@ void loop() {
 		tftSetScreen(TftScreen::Main{});
 		PRINTL("state: INACTIVE TIMEOUT");
 		stateReset();
+		buzzerPlay(BUZZER_ACTION_OK);
 	}
 
 	// Диагностика в Serial ========================================================================================================================================
