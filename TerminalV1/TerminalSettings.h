@@ -123,12 +123,12 @@ const BuzzerStage BUZZER_SUCCESS_MINOR[] = {						// Сигнал успешно
     {0,     20},
     {2400,  70}
 };
-const BuzzerStage BUZZER_ERROR_MAJOR[] = {							// Сигнал серьезной ошибки
-    {2050, 	50},
-	{0, 	20},
-    {1250, 	80},
-	{0, 	25},
-    {850,  	120}
+const BuzzerStage BUZZER_ERROR_MAJOR[] = {
+    {1500,  70},
+    {0,     35},
+    {700,   120},
+    {0,     35},
+    {700,   120}
 };
 const BuzzerStage BUZZER_ERROR_MINOR[] = {							// Сигнал не серьезной ошибки
     {850, 	120},
