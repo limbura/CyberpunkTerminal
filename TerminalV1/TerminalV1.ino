@@ -73,7 +73,7 @@ void setup() {
 	//while (!Serial && millis() < 5000); // wait for serial port to connect
 
 	// Приветствие пользователю в Serial
-	#pragma region Hellow
+	#pragma region Hello
 	ENTER;
 	PRINTL("//////////////////////////////////////////////////////////////////////////////");
 	PRINTL("Терминал оплаты на ПРИ Cyberpunk.");
