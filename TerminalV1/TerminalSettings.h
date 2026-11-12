@@ -30,11 +30,11 @@ const char 			WIFI_HOSTNAME[]			= "Terminal";			// network hostname
 // MySQL -----------------------------------------------------------------------------------------------------------------------------------------------------------
 
 //const char 		mysqlServerUrl[]		= "xxxxx.com";			// MySQL server's hostname/URL (закомментить если по IP)
-const IPAddress 	MYSQL_SERVER_IP			(188, 134, 70, 190);	// MySQL server's IP address (закомментить если по имени хоста)
+const IPAddress 	MYSQL_SERVER_IP			(192, 168, 1, 120);		//(188, 134, 70, 190);	// MySQL server's IP address (закомментить если по имени хоста)
 const uint16_t 		MYSQL_SERVER_PORT		= 3306;    				// MySQL server port (default : 3306)
 
-char 				MYSQL_USER[]			= "testuser";			// MySQL user login username
-char 				MYSQL_PASSW[]			= "test123";			// MySQL user login password
+char 				MYSQL_USER[]			= "terminal";			// MySQL user login username
+char 				MYSQL_PASSW[]			= "term1n0l";			// MySQL user login password
 
 // Конфигурация БД - имя БД, таблиц и столбцов
 struct MySQLDbConfig {
@@ -58,7 +58,7 @@ const MySQLDbConfig MYSQL_DB_CONFIG{
 
 // Детальность отладочной информации по работе с БД MySQL которая выводится в Serial
 #define 			ESP32_MYSQL_DEBUG_PORT	Serial
-#define 			_ESP32_MYSQL_LOGLEVEL_  0       				// Debug Level from 0 to 4
+#define 			_ESP32_MYSQL_LOGLEVEL_  4       				// Debug Level from 0 to 4
 
 // RFID ------------------------------------------------------------------------------------------------------------------------------------------------------------
 

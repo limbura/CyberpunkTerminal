@@ -150,7 +150,7 @@ void setup() {
 		ESP32_MYSQL_DISPLAY0(".");
 	}
 	ESP32_MYSQL_DISPLAY1(" Подключено к WiFi. IP:", WiFi.localIP());
-	tftSetScreen(TftScreen::StartupOk{});
+	tftSetScreen(TftScreen::ErrLink{});	// Экран ошибки связи с БД чтобы при отсутствии связи после запуска отображалась она
 	buzzerPlay(BUZZER_SUCCESS_MAJOR);
 	PRINTL("======= Запуск завершен ======= ");
 }
