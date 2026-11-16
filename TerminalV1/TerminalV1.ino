@@ -25,10 +25,17 @@ Keypad keyboard = Keypad(								// Клавиатура
     KEY_COL_PINS,
     KEY_ROWS_COUNT,
     KEY_COLS_COUNT);
-
-CyberwallBuzzer buzzer(BUZZER_PIN);								// Зуммер
-
+WiFiClient wifiClient;									// Встроенный WiFi
+CyberwallMySQL mysql(									// Cyberwall БД
+	wifiClient,
+	MYSQL_SERVER_IP,
+	MYSQL_SERVER_PORT,
+	MYSQL_USER,
+	MYSQL_PASSW,
+	MYSQL_DB_CONFIG
+);
 Preferences 	preferences;							// Объект для работы с энергонезависимой памятью
+CyberwallBuzzer buzzer(BUZZER_PIN);						// Зуммер
 
 bool 			vostokMode 			= false;			// Если TRUE - оформление востока, переводит losa, нет ограничение кратности перевода 100
 uint64_t 		senderCardId 		= 0;				// card id отправителя перевода
@@ -163,8 +170,8 @@ void loop() {
 
 	// Обработка переферии =========================================================================================================================================
 
-	mysqlProcessing(WiFi.status() == WL_CONNECTED);		// Открыть и поддерживать соединение с БД
-	bool _linkOk = (WiFi.status() == WL_CONNECTED) && mysqlIsConnected();
+	mysql.processing(WiFi.status() == WL_CONNECTED);		// Открыть и поддерживать соединение с БД
+	bool _linkOk = (WiFi.status() == WL_CONNECTED) && mysql.isConnected();
 	timeProcessing(_linkOk);							// Вычисление и синхронизация с БД времени
 	tftProcessing(timeGetUnixTime(), amount);			// TFT дисплей
 	rfidProcessing();									// RFID считыватель
@@ -175,14 +182,14 @@ void loop() {
 	static bool prevLinkOk = false;
 	if (!_linkOk && prevLinkOk) {
 		// Исчезновение связи
-		PRINTL4("Нет связи. WiFi.status = ", WiFi.status(), ", mysqlIsConnected = ", mysqlIsConnected());
+		PRINTL4("Нет связи. WiFi.status = ", WiFi.status(), ", mysqlIsConnected = ", mysql.isConnected());
 		tftSetScreen(TftScreen::ErrLink{});
 		buzzer.play(BUZZER_ERROR_MAJOR);
 		stateReset();
 	}
 	if (_linkOk && !prevLinkOk) {
 		// Появление связи
-		PRINTL4("Восстановление связи. WiFi.status = ", WiFi.status(), ", mysqlIsConnected = ", mysqlIsConnected());
+		PRINTL4("Восстановление связи. WiFi.status = ", WiFi.status(), ", mysqlIsConnected = ", mysql.isConnected());
 		tftSetScreen(TftScreen::Main{});
 		buzzer.play(BUZZER_SUCCESS_MAJOR);
 	}
@@ -234,8 +241,8 @@ void loop() {
 
 		// Получение данных по карте из БД -------------------------------------------------------------------------------------------------------------------------
 		case State::GET_SENDER_DATA:
-			_mysqlError = mysqlReadBalanceAndName(senderCardId, vostokMode, balance, name);
-			mysqlPrintErrCode(_mysqlError);
+			_mysqlError = mysql.readBalanceAndName(senderCardId, vostokMode, balance, name);
+			cyberwallMysqlPrintErrCode(_mysqlError);
 			resetInactiveTimer = true;
 			switch (_mysqlError) {
 			case MySQLError::NO_ERROR:
@@ -356,8 +363,8 @@ void loop() {
 
 		// Выполнение перевода -------------------------------------------------------------------------------------------------------------------------------------
 		case State::TRANSFER_BALANCE:
-			_mysqlError = mysqlTransferBalance(senderCardId, receiverCardId, amount, vostokMode);
-			mysqlPrintErrCode(_mysqlError);
+			_mysqlError = mysql.transferBalance(senderCardId, receiverCardId, amount, vostokMode);
+			cyberwallMysqlPrintErrCode(_mysqlError);
 			resetInactiveTimer = true;
 			switch (_mysqlError) {
 			case MySQLError::NO_ERROR:

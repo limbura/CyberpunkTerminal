@@ -11,6 +11,7 @@
 
 #include <MFRC522.h>												// Для использования типов данных специфичных для библиотеки RFID
 #include <CyberwallBuzzer.h>										// Зуммер
+#include <CyberwallMySQL.h>											// Cyberwall БД
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // ОБЪЯВЛЕНИЯ //
@@ -38,15 +39,6 @@ char 				MYSQL_USER[]			= "terminal";			// MySQL user login username
 char 				MYSQL_PASSW[]			= "term1n0l";			// MySQL user login password
 
 // Конфигурация БД - имя БД, таблиц и столбцов
-struct MySQLDbConfig {
-	const char* const DB_NAME;										// Название БД
-	const char* const TABLE_BALANCE;								// Название таблицы баланса
-	const char* const COL_CARD_ID;									// Название колонки в БД card id
-	const char* const COL_ID;										// Название колонки в БД ID
-	const char* const COL_MONEY;									// Название колонки в БД Деньги
-	const char* const COL_LOSA;										// Название колонки в БД Соц рейтинг
-	const char* const COL_NAME;										// Название колонки в БД Имя пользователя
-};
 const MySQLDbConfig MYSQL_DB_CONFIG{
 	"cyberwall",													// DB_NAME
 	"main",															// TABLE_BALANCE
@@ -56,10 +48,6 @@ const MySQLDbConfig MYSQL_DB_CONFIG{
 	"losa",															// COL_LOSA
 	"name"															// COL_NAME
 };
-
-// Детальность отладочной информации по работе с БД MySQL которая выводится в Serial
-#define 			ESP32_MYSQL_DEBUG_PORT	Serial
-#define 			_ESP32_MYSQL_LOGLEVEL_  4       				// Debug Level from 0 to 4
 
 // RFID ------------------------------------------------------------------------------------------------------------------------------------------------------------
 

@@ -42,7 +42,7 @@ void timeProcessing(bool isMysqlConnected) {
 				if (!timeSyncFailReported) {
 					// Сообщение об ошибке еще не выводилось
 					PRINT("timeProcessing: ошибка синхронизации времени с БД, новая попытка каждый цикл. ");
-					mysqlPrintErrCode(_errCode);
+					cyberwallMysqlPrintErrCode(_errCode);
 					timeSyncFailReported = true;
 				}
 			}
