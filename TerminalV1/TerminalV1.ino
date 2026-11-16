@@ -5,17 +5,17 @@
 // Библиотеки ------------------------------------------------------------------------------------------------------------------------------------------------------
 #include "TerminalSettings.h"							// Конфигурируемые настройки терминала
 #include "SimpleSerialPrint.h"							// Вывод в serial от Ереси
-#include "CyberpunkMySQL.h"								// Методы для работы со стражной MySQL базой от Ереси
-#include "CyberpunkRFID.h"								// Методы для работы с RFID от Ереси
+#include "CyberwallMySQL.h"								// Методы для работы со стражной MySQL базой от Ереси
+#include "CyberwallRFID.h"								// Методы для работы с RFID от Ереси
 #include "Keypad.h"										// Матричная клавиатура
 #include "TonTimer.h"									// TON timer
 #include <buildTime.h>									// Дата время компиляции
 #include <Preferences.h>								// Энергонезависимая память EEPROM Preferences (NVS)
-#include "CyberpunkTFT.h"								// Методы для работы с дисплеем от Ереси
-#include "CyberpunkTime.h"								// Время и часы от Ереси
+#include "TerminalTFT.h"								// Методы для работы с дисплеем от Ереси
+#include "CyberwallTime.h"								// Время и часы от Ереси
 #include <esp_task_wdt.h>								// Вотчдог
 #include <WiFi.h>										// WiFi
-#include "CyberpunkBuzzer.h"							// Последовательности звуковых сигналов зуммера от Ереси
+#include "CyberwallBuzzer.h"							// Последовательности звуковых сигналов зуммера от Ереси
 
 // Глобальные переменные -------------------------------------------------------------------------------------------------------------------------------------------
 
