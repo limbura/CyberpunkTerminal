@@ -26,7 +26,7 @@ Keypad keyboard = Keypad(								// Клавиатура
     KEY_ROWS_COUNT,
     KEY_COLS_COUNT);
 
-Buzzer buzzer(BUZZER_PIN);								// Зуммер
+CyberwallBuzzer buzzer(BUZZER_PIN);								// Зуммер
 
 Preferences 	preferences;							// Объект для работы с энергонезависимой памятью
 
