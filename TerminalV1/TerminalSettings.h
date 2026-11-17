@@ -9,9 +9,9 @@
 // БИБЛИОТЕКИ //
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-#include <MFRC522.h>												// Для использования типов данных специфичных для библиотеки RFID
-#include <CyberwallBuzzer.h>										// Зуммер
-#include <CyberwallMySQL.h>											// Cyberwall БД
+#include <MFRC522.h>													// Для использования типов данных специфичных для библиотеки RFID
+#include <CyberwallBuzzer.h>											// Зуммер
+#include <CyberwallMySQL.h>												// Cyberwall БД
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // ОБЪЯВЛЕНИЯ //
@@ -19,52 +19,54 @@
 
 // Общее -----------------------------------------------------------------------------------------------------------------------------------------------------------
 
-const char 			KEY_SWITCH_VOSTOK_ZAPAD	= '0';					// Клавиша которая должна быть нажата на клавиатуре во время запуска для смены стороны восток/запад
-const float 		INACTIVE_TIMEOUT		= 7.0;					// Время в сек после которого если ничего не происходило алгоритм терминала сбрасывается в исходное
-const uint32_t		WATCHDOG_TIME			= 10 * 1000;			// Время вотчдог до перезагрузки в мс (сек * 1000)
+const char 			KEY_SWITCH_VOSTOK_ZAPAD		= '0';					// Клавиша которая должна быть нажата на клавиатуре во время запуска для смены стороны восток/запад
+const float 		INACTIVE_TIMEOUT			= 7.0;					// Время в сек после которого если ничего не происходило алгоритм терминала сбрасывается в исходное
+const uint32_t		WATCHDOG_TIME				= 10 * 1000;			// Время вотчдог до перезагрузки в мс (сек * 1000)
 
 // Wifi ------------------------------------------------------------------------------------------------------------------------------------------------------------
 
-const char 			WIFI_SSID[]				= "SpiritusSancti1";	// network SSID (name)
-const char			WIFI_PASSW[]			= "blackjack";			// network password
-const char 			WIFI_HOSTNAME[]			= "Terminal";			// network hostname
+const char 			WIFI_SSID[]					= "SpiritusSancti1";	// network SSID (name)
+const char			WIFI_PASSW[]				= "blackjack";			// network password
+const char 			WIFI_HOSTNAME[]				= "Terminal";			// network hostname
 
 // MySQL -----------------------------------------------------------------------------------------------------------------------------------------------------------
 
-//const char 		mysqlServerUrl[]		= "xxxxx.com";			// MySQL server's hostname/URL (закомментить если по IP)
-const IPAddress 	MYSQL_SERVER_IP			(192, 168, 1, 120);		//(188, 134, 70, 190);	// MySQL server's IP address (закомментить если по имени хоста)
-const uint16_t 		MYSQL_SERVER_PORT		= 3306;    				// MySQL server port (default : 3306)
+//const char 		mysqlServerUrl[]			= "xxxxx.com";			// MySQL server's hostname/URL (закомментить если по IP)
+const IPAddress 	MYSQL_SERVER_IP				(192, 168, 1, 120);		//(188, 134, 70, 190);	// MySQL server's IP address (закомментить если по имени хоста)
+const uint16_t 		MYSQL_SERVER_PORT			= 3306;    				// MySQL server port (default : 3306)
 
-char 				MYSQL_USER[]			= "terminal";			// MySQL user login username
-char 				MYSQL_PASSW[]			= "term1n0l";			// MySQL user login password
+char 				MYSQL_USER[]				= "terminal";			// MySQL user login username
+char 				MYSQL_PASSW[]				= "term1n0l";			// MySQL user login password
+
+const uint32_t		MYSQL_RECONNECT_INTERVAL	= 2 * 1000;				// Время между попытками переподключения к БД при ошибке установления соединения (N сек * 1000)
 
 // Конфигурация БД - имя БД, таблиц и столбцов
 const MySQLDbConfig MYSQL_DB_CONFIG{
-	"cyberwall",													// DB_NAME
-	"main",															// TABLE_BALANCE
-	"card_id",														// COL_CARD_ID;
-	"id",															// COL_ID;
-	"money",														// COL_MONEY
-	"losa",															// COL_LOSA
-	"name"															// COL_NAME
+	"cyberwall",														// DB_NAME
+	"main",																// TABLE_BALANCE
+	"card_id",															// COL_CARD_ID;
+	"id",																// COL_ID;
+	"money",															// COL_MONEY
+	"losa",																// COL_LOSA
+	"name"																// COL_NAME
 };
 
 // RFID ------------------------------------------------------------------------------------------------------------------------------------------------------------
 
-const byte 			RFID_CARD_ID_BLOCK_NO 	= 1;					// Номер блока, в котором лежит cardId пользователя
-const byte 			RFID_SECUR_BLOCK_NO 	= 3;					// Номер блока безопасности, отвечающего за блок, в которой лежит cardId пользователя
-MFRC522::MIFARE_Key RFID_KEY_A = {									// Ключ для авторизации к блоку в котором лежит cardId пользователя (6 байт, по умолчанию для карт все FF)
+const byte 			RFID_CARD_ID_BLOCK_NO 		= 1;					// Номер блока, в котором лежит cardId пользователя
+const byte 			RFID_SECUR_BLOCK_NO 		= 3;					// Номер блока безопасности, отвечающего за блок, в которой лежит cardId пользователя
+MFRC522::MIFARE_Key RFID_KEY_A = {										// Ключ для авторизации к блоку в котором лежит cardId пользователя (6 байт, по умолчанию для карт все FF)
     { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF }
 };
-const float 		RFID_REREADING_TIMEOUT 	= 1.0;					// Время в сек после которого повторное чтение той же карты будет считаться новым чтением
-const float 		RFID_READ_RETRY_TIMEOUT = 2.0;					// Время в сек после которого если карта не была прочитана или число попыток не превысило лимит - число попыток сбрасывается
-const uint16_t 		RFID_READ_RETRIES		= 15;					// Число повторных попыток чтения до возникновения ошибки чтения
+const float 		RFID_REREADING_TIMEOUT 		= 1.0;					// Время в сек после которого повторное чтение той же карты будет считаться новым чтением
+const float 		RFID_READ_RETRY_TIMEOUT 	= 2.0;					// Время в сек после которого если карта не была прочитана или число попыток не превысило лимит - число попыток сбрасывается
+const uint16_t 		RFID_READ_RETRIES			= 15;					// Число повторных попыток чтения до возникновения ошибки чтения
 
 // Клавиатура ------------------------------------------------------------------------------------------------------------------------------------------------------
 
-const byte 			KEY_ROWS_COUNT 			= 4;					// Число строк
-const byte 			KEY_COLS_COUNT 			= 3;					// Число столбцов
-const char keyboardMap[KEY_ROWS_COUNT][KEY_COLS_COUNT] = {			// Схема клавиатуры по символам
+const byte 			KEY_ROWS_COUNT 				= 4;					// Число строк
+const byte 			KEY_COLS_COUNT 				= 3;					// Число столбцов
+const char keyboardMap[KEY_ROWS_COUNT][KEY_COLS_COUNT] = {				// Схема клавиатуры по символам
     {'1', '2', '3'},
     {'4', '5', '6'},
     {'7', '8', '9'},
@@ -73,38 +75,38 @@ const char keyboardMap[KEY_ROWS_COUNT][KEY_COLS_COUNT] = {			// Схема кл�
 
 // Дисплей ---------------------------------------------------------------------------------------------------------------------------------------------------------
 
-const uint8_t 		TFT_ROTATION 			= 1;					// Положение дисплея, допустимые значения 0,1,2,3
+const uint8_t 		TFT_ROTATION 				= 1;					// Положение дисплея, допустимые значения 0,1,2,3
 
 // Цвета (в формате RGB 565)
-const uint16_t 		TFT_COLOR_BACK_VOSTOK 	= 0;					// Цвет фона на востоке
-const uint16_t 		TFT_COLOR_TEXT_VOSTOK 	= 2016;					// Цвет текста на востоке
-const uint16_t 		TFT_COLOR_BACK_ZAPAD 	= 0;					// Цвет фона на западе
-const uint16_t 		TFT_COLOR_TEXT_ZAPAD 	= 63488;				// Цвет текста на западе
-const uint16_t 		TFT_COLOR_BACK_ERROR 	= 63488;				// Цвет фона при ошибке
-const uint16_t 		TFT_COLOR_TEXT_ERROR 	= 0;					// Цвет текста при ошибке
+const uint16_t 		TFT_COLOR_BACK_VOSTOK 		= 0;					// Цвет фона на востоке
+const uint16_t 		TFT_COLOR_TEXT_VOSTOK 		= 2016;					// Цвет текста на востоке
+const uint16_t 		TFT_COLOR_BACK_ZAPAD 		= 0;					// Цвет фона на западе
+const uint16_t 		TFT_COLOR_TEXT_ZAPAD 		= 63488;				// Цвет текста на западе
+const uint16_t 		TFT_COLOR_BACK_ERROR 		= 63488;				// Цвет фона при ошибке
+const uint16_t 		TFT_COLOR_TEXT_ERROR 		= 0;					// Цвет текста при ошибке
 
-char* 				TFT_BALANCE_UNIT_MONEY	= "$";					// Отображаемая единица измерения для денег / ньюмов. Вместо знака доллара в шрифте нарисован специальный символ ньюмов
-char* 				TFT_BALANCE_UNIT_LOSA	= "&";					// Отображаемая единица измерения для соц рейтинга / рейта / LOSA. Вместо амперсанда в шрифте нарисован специальный символ рейта
-const float 		TFT_BLINK_TIME			= 500.0;				// Период мигания символов на экранах где нужно мигать символом (мс)
+char* 				TFT_BALANCE_UNIT_MONEY		= "$";					// Отображаемая единица измерения для денег / ньюмов. Вместо знака доллара в шрифте нарисован специальный символ ньюмов
+char* 				TFT_BALANCE_UNIT_LOSA		= "&";					// Отображаемая единица измерения для соц рейтинга / рейта / LOSA. Вместо амперсанда в шрифте нарисован специальный символ рейта
+const float 		TFT_BLINK_TIME				= 500.0;				// Период мигания символов на экранах где нужно мигать символом (мс)
 
 // Время -----------------------------------------------------------------------------------------------------------------------------------------------------------
 
-const uint32_t 		TIME_SYNC_INTERVAL 		= 4 * 60000;			// Время в мс через которое терминал синхронизирует время с сервером MySQL (N минут * 60000)
-																	// Рандомизируется для избежания одновременных запросов разных устройств в пределах + от 0 до TIME_SYNC_RANDOM
-const uint32_t		TIME_SYNC_RANDOM		= 60 * 1000;			// Степень рандомизации TIME_SYNC_INTERVAL(N секунд * 1000)
-const int8_t 		TIME_ZONE				= 3;					// Часовой пояс GMT+TIME_ZONE, может быть отрицательным
-const uint32_t		TIME_RETRY_AFTER_ERR	= 2 * 1000;				// Время до повторной попытки синхронизации с сервером в случае ошибки (N секунд * 1000)
+const uint32_t 		TIME_SYNC_INTERVAL 			= 4 * 60000;			// Время в мс через которое терминал синхронизирует время с сервером MySQL (N минут * 60000)
+																		// Рандомизируется для избежания одновременных запросов разных устройств в пределах + от 0 до TIME_SYNC_RANDOM
+const uint32_t		TIME_SYNC_RANDOM			= 60 * 1000;			// Степень рандомизации TIME_SYNC_INTERVAL(N секунд * 1000)
+const int8_t 		TIME_ZONE					= 3;					// Часовой пояс GMT+TIME_ZONE, может быть отрицательным
+const uint32_t		TIME_RETRY_AFTER_ERR		= 2 * 1000;				// Время до повторной попытки синхронизации с сервером в случае ошибки (N секунд * 1000)
 
 // Зуммер ----------------------------------------------------------------------------------------------------------------------------------------------------------
 
-const BuzzerStage BUZZER_SUCCESS_MAJOR[] = {						// Сигнал успешного действия длинный
-    {2050, 	40},													// Частота звука и длительность
-	{0,		20},													// Пауза между звуками и ее длительность
-    {2250, 	40},													// Снова частота звука и длительность
-	{0, 	25},													// ... и т.д.
+const BuzzerStage BUZZER_SUCCESS_MAJOR[] = {							// Сигнал успешного действия длинный
+    {2050, 	40},														// Частота звука и длительность
+	{0,		20},														// Пауза между звуками и ее длительность
+    {2250, 	40},														// Снова частота звука и длительность
+	{0, 	25},														// ... и т.д.
     {2900, 	100}
 };
-const BuzzerStage BUZZER_SUCCESS_MINOR[] = {						// Сигнал успешного действия короткий
+const BuzzerStage BUZZER_SUCCESS_MINOR[] = {							// Сигнал успешного действия короткий
     {2050,  30},
     {0,     20},
     {2400,  70}
@@ -116,15 +118,15 @@ const BuzzerStage BUZZER_ERROR_MAJOR[] = {
     {0,     35},
     {700,   120}
 };
-const BuzzerStage BUZZER_ERROR_MINOR[] = {							// Сигнал не серьезной ошибки
+const BuzzerStage BUZZER_ERROR_MINOR[] = {								// Сигнал не серьезной ошибки
     {850, 	120},
 	{0, 	70},
     {850, 	120}
 };
-const BuzzerStage BUZZER_ACTION_OK[] = {							// Сигнал обычного нажатия на кнопку и выхода в главное меню по таймауту
+const BuzzerStage BUZZER_ACTION_OK[] = {								// Сигнал обычного нажатия на кнопку и выхода в главное меню по таймауту
     {2400, 	30}
 };
-const BuzzerStage BUZZER_ACTION_DENIED[] = {						// Сигнал не принятого нажатия на кнопку
+const BuzzerStage BUZZER_ACTION_DENIED[] = {							// Сигнал не принятого нажатия на кнопку
     {1250, 	60}
 };
 
@@ -134,8 +136,8 @@ const BuzzerStage BUZZER_ACTION_DENIED[] = {						// Сигнал не прин�
 
 // RFID ------------------------------------------------------------------------------------------------------------------------------------------------------------
 
-#define RFID_PIN_RST 	22 											// Пин RFID модуля RST
-#define RFID_PIN_SS 	21 											// Пин RFID модуля SS (CS, chip select)
+#define RFID_PIN_RST 	22 												// Пин RFID модуля RST
+#define RFID_PIN_SS 	21 												// Пин RFID модуля SS (CS, chip select)
 
 // Клавиатура ------------------------------------------------------------------------------------------------------------------------------------------------------
 
@@ -143,33 +145,33 @@ const BuzzerStage BUZZER_ACTION_DENIED[] = {						// Сигнал не прин�
 // Комменты справа - номер пина на клавиатуре, слево направо начиная с 1
 // Первый столбец комментов (левый) для черной толстой клавиатуры, если смотреть на лицевую сторону кнопок, выводы внизу
 // Второй столбец комментов (правый) для тонкой черно-сине-красной клавиатуры на наклейке, если шлейф лицом к тебе, клавиатура тоже лицом к тебе
-#define KEY_PIN_C_0 	27 											// 3  // 5
-#define KEY_PIN_C_1 	32  										// 1  // 6
-#define KEY_PIN_C_2 	33  										// 5  // 7
-#define KEY_PIN_R_0 	13  										// 2  // 1
-#define KEY_PIN_R_1 	14  										// 7  // 2
-#define KEY_PIN_R_2 	25  										// 6  // 3
-#define KEY_PIN_R_3 	26  										// 4  // 4
+#define KEY_PIN_C_0 	27 												// 3  // 5
+#define KEY_PIN_C_1 	32  											// 1  // 6
+#define KEY_PIN_C_2 	33  											// 5  // 7
+#define KEY_PIN_R_0 	13  											// 2  // 1
+#define KEY_PIN_R_1 	14  											// 7  // 2
+#define KEY_PIN_R_2 	25  											// 6  // 3
+#define KEY_PIN_R_3 	26  											// 4  // 4
 
-byte KEY_ROW_PINS[KEY_ROWS_COUNT] = {								// Пины строк в формате массива
+byte KEY_ROW_PINS[KEY_ROWS_COUNT] = {									// Пины строк в формате массива
 	KEY_PIN_R_0, 
 	KEY_PIN_R_1, 
 	KEY_PIN_R_2, 
 	KEY_PIN_R_3};
-byte KEY_COL_PINS[KEY_COLS_COUNT] = {								// Пины столбцов в формате массива
+byte KEY_COL_PINS[KEY_COLS_COUNT] = {									// Пины столбцов в формате массива
 	KEY_PIN_C_0, 
 	KEY_PIN_C_1, 
 	KEY_PIN_C_2};
 
 // Дисплей ---------------------------------------------------------------------------------------------------------------------------------------------------------
 
-#define TFT_PIN_CS   	4											// Пин TFT дисплея СS (chip select)
-#define TFT_PIN_DC   	16											// Пин TFT дисплея DC (AO) (data/command)
-#define TFT_PIN_RST  	17											// Пин TFT дисплея RST (reset)
+#define TFT_PIN_CS   	4												// Пин TFT дисплея СS (chip select)
+#define TFT_PIN_DC   	16												// Пин TFT дисплея DC (AO) (data/command)
+#define TFT_PIN_RST  	17												// Пин TFT дисплея RST (reset)
 
 // Зуммер ----------------------------------------------------------------------------------------------------------------------------------------------------------
 
-#define BUZZER_PIN		12											// Пин зуммера
+#define BUZZER_PIN		12												// Пин зуммера
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 #endif    // TerminalSettings_h

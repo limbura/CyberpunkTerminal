@@ -32,7 +32,8 @@ CyberwallMySQL mysql(									// Cyberwall БД
 	MYSQL_SERVER_PORT,
 	MYSQL_USER,
 	MYSQL_PASSW,
-	MYSQL_DB_CONFIG
+	MYSQL_DB_CONFIG,
+	MYSQL_RECONNECT_INTERVAL
 );
 CyberwallClock deviceClock(								// Часы
     TIME_SYNC_INTERVAL,

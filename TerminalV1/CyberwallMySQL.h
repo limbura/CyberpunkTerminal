@@ -104,8 +104,11 @@ class CyberwallMySQL
 		// Структура и имена полей БД
 		const MySQLDbConfig DB_CONFIG;
 
-		// Информация о неудаче при подключении была выведена в Serial
-		bool connFailReported = false;
+		// Периодические попытки переподключения при неудаче
+		bool connFailReported = false;					// Информация о неудаче при подключении была выведена в Serial
+		const uint32_t RECONNECT_INTERVAL_MS;			// Интервал между попытками, мс
+		uint32_t lastConnectAttemptMs = 0;         		// Время последней попытки
+		bool connectionAttempted = false;          		// Была ли хоть одна попытка
 
 		//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 		// Служебная функция фактически повторяющая clear_ok_packet из библиотеки, потому что в библиотеке она private
@@ -139,14 +142,16 @@ class CyberwallMySQL
 			const uint16_t& port, 
 			char* user, 
 			char* passw, 
-			const MySQLDbConfig& config
+			const MySQLDbConfig& config,
+			const uint32_t& reconnectInterval
 		) : 
 			connection(&networkClient),
 			IP(ip),
 			PORT(port),
 			USER(user),
 			PASSW(passw),
-			DB_CONFIG(config) {
+			DB_CONFIG(config),
+			RECONNECT_INTERVAL_MS(reconnectInterval) {
 		}
 
 		//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -158,34 +163,46 @@ class CyberwallMySQL
 		//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 		// Открыть и поддерживать соединение с БД. Вызывать каждый цикл. isNetworkConnect = WiFi / Ethernet подключен
 		void processing(bool isNetworkConnect) {
-			if (isNetworkConnect) {
-				// WiFi подключен
-				if (!connection.connected()) {
-					// Соединение с БД не установлено
-					// Установить соединение
-					if (connection.connectNonBlocking(IP, PORT, USER, PASSW) != RESULT_FAIL) {
-						// Соединение установлено
-						PRINTL("mysqlProcessing: cоединение с БД установлено.");
-					}
-					else {
-						// Не удалось установить соединение
-						if (!connFailReported) {
-							// Сообщение о неудаче еще не было показано в Serial
-							PRINTL("mysqlProcessing: не удалось установить соединение с БД, новая попытка каждый цикл...");
-							connFailReported = true;
-						}
-						connection.close();						// Закрыть соединение чтобы попытаться снова
-					}
-				}
-				else {
-					// Соединение с БД уже установлено
-					connFailReported = false;
-				}
+			
+			if (!isNetworkConnect) {
+				// WiFi / Ethernet не подключен
+				connection.close();
+				connectionAttempted = false;
+				connFailReported = false;
+				return;
+			}
+
+			if (connection.connected()) {
+				// Соединение уже установлено
+				connFailReported = false;
+				return;
+			}
+
+			// Соединения нет - проверить интервал между попытками
+			uint32_t _now = millis();
+
+			if (connectionAttempted &&
+				(uint32_t)(_now - lastConnectAttemptMs) < RECONNECT_INTERVAL_MS) {
+				// С прошлой попытки прошло недостаточно времени
+				return;
+			}
+
+			// Начать попытку подключения
+			lastConnectAttemptMs = _now;
+			connectionAttempted = true;
+
+			if (connection.connectNonBlocking(IP, PORT, USER, PASSW) == RESULT_OK) {
+				// Соединение установлено
+				PRINTL("mysqlProcessing: соединение с БД установлено.");
+				connFailReported = false;
 			}
 			else {
-				// WiFi / Ethernet не подключен
-				connection.close();								// Закрыть соединение
-				connFailReported = false;
+				// Не удалось подключиться
+				if (!connFailReported) {
+					PRINTL("mysqlProcessing: не удалось подключиться к БД.");
+					connFailReported = true;
+				}
+				connection.close();
 			}
 		}
 
