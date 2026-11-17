@@ -41,6 +41,16 @@ CyberwallClock deviceClock(								// Часы
     TIME_ZONE,
     TIME_RETRY_AFTER_ERR
 );
+CyberwallRFID rfid(										// RFID
+	RFID_PIN_SS,
+	RFID_PIN_RST,
+	RFID_CARD_ID_BLOCK_NO,
+	RFID_SECUR_BLOCK_NO,
+	RFID_KEY_A,
+	RFID_REREADING_TIMEOUT,
+	RFID_READ_RETRY_TIMEOUT,
+	RFID_MAX_READ_RETRIES
+);
 Preferences 	preferences;							// Объект для работы с энергонезависимой памятью
 CyberwallBuzzer buzzer(BUZZER_PIN);						// Зуммер
 
@@ -147,7 +157,7 @@ void setup() {
 	SPI.begin();
 
 	// RFID ---------------------------------------------------------------------------------------------------------------------------------------------------------
-	rfidInit();
+	rfid.init();
 
 	// Дисплей ------------------------------------------------------------------------------------------------------------------------------------------------------
 	tftInit(vostokMode);
@@ -204,7 +214,7 @@ void loop() {
 	}
 	
 	tftProcessing(deviceClock.getLocalTime(), amount);		// TFT дисплей
-	rfidProcessing();										// RFID считыватель
+	rfid.processing();										// RFID считыватель
 	buzzer.processing();									// Зуммер
 
 	// Обработка пропажи и появления связи (переход на главный экран после запуска осуществляется здесь) ===========================================================
@@ -229,7 +239,7 @@ void loop() {
 
 	if (_linkOk) {
 		// Есть связь
-		RfidError _rfidError = RfidError::NO_ERROR;
+		CyberwallRFID::Error _rfidError = CyberwallRFID::Error::NO_ERROR;
 		CyberwallMySQLError _mysqlError = CyberwallMySQLError::NO_ERROR;
 		char _keyPressed = NO_KEY;
 
@@ -243,18 +253,18 @@ void loop() {
 			balance = 0;
 			name = "";
 		case State::WAIT_SENDER_CARD:
-			_rfidError = RfidError::NO_ERROR;
-			if (rfidIsNewAvailable(_rfidError, senderCardId)) {
+			_rfidError = CyberwallRFID::Error::NO_ERROR;
+			if (rfid.isNewAvailable(_rfidError, senderCardId)) {
 				// Считана новая метка
 				resetInactiveTimer = true;
-				if (_rfidError == RfidError::OTHER) {
+				if (_rfidError == CyberwallRFID::Error::OTHER) {
 					// Не специфическая ошибка при чтении
 					tftSetScreen(TftScreen::ErrReadCard{});
 					state = State::SHOW_RESULT;
 					buzzer.play(BUZZER_ERROR_MAJOR);
 					PRINTL("state: WAIT_SENDER_CARD -> SHOW_RESULT");
 				}
-				else if (_rfidError == RfidError::CARD_ID_EMPTY) {
+				else if (_rfidError == CyberwallRFID::Error::CARD_ID_EMPTY) {
 					// Считана карта с cardId = 0
 					tftSetScreen(TftScreen::ErrReadCardIdEmpty{});
 					state = State::SHOW_RESULT;
@@ -365,18 +375,18 @@ void loop() {
 
 		// Ожидание карты получателя -------------------------------------------------------------------------------------------------------------------------------
 		case State::WAIT_RECEIVER_CARD:
-			_rfidError = RfidError::NO_ERROR;
-			if (rfidIsNewAvailable(_rfidError, receiverCardId)) {
+			_rfidError = CyberwallRFID::Error::NO_ERROR;
+			if (rfid.isNewAvailable(_rfidError, receiverCardId)) {
 				// Считана новая метка
 				resetInactiveTimer = true;
-				if (_rfidError == RfidError::OTHER) {
+				if (_rfidError == CyberwallRFID::Error::OTHER) {
 					// Не специфическая ошибка при чтении
 					tftSetScreen(TftScreen::ErrReadCard{});
 					state = State::SHOW_RESULT;
 					buzzer.play(BUZZER_ERROR_MAJOR);
 					PRINTL("state: WAIT_RECEIVER_CARD -> SHOW_RESULT");
 				}
-				else if (_rfidError == RfidError::CARD_ID_EMPTY) {
+				else if (_rfidError == CyberwallRFID::Error::CARD_ID_EMPTY) {
 					// Считана карта с cardId = 0
 					tftSetScreen(TftScreen::ErrReadCardIdEmpty{});
 					state = State::SHOW_RESULT;
