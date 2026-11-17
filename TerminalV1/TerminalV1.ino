@@ -292,7 +292,7 @@ void loop() {
 				buzzer.play(BUZZER_SUCCESS_MINOR);
 				PRINTL("state: GET_SENDER_DATA -> WAIT_SELECT_ACTION");
 				break;
-			case CyberwallMySQL::Error::SENDER_NOT_FOUND:
+			case CyberwallMySQL::Error::USER_NOT_FOUND:
 				// Пользователь не найден в БД
 				tftSetScreen(TftScreen::ErrUserNotFound{});
 				state = State::SHOW_RESULT;
@@ -414,7 +414,7 @@ void loop() {
 				buzzer.play(BUZZER_SUCCESS_MAJOR);
 				PRINTL("state: TRANSFER_BALANCE -> SHOW_RESULT");
 				break;
-			case CyberwallMySQL::Error::SENDER_NOT_FOUND:
+			case CyberwallMySQL::Error::USER_NOT_FOUND:
 			case CyberwallMySQL::Error::RECEIVER_NOT_FOUND:
 				// Отправитель или получатель не найден в БД
 				tftSetScreen(TftScreen::ErrUserNotFound{});
