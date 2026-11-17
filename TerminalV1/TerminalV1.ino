@@ -34,6 +34,12 @@ CyberwallMySQL mysql(									// Cyberwall БД
 	MYSQL_PASSW,
 	MYSQL_DB_CONFIG
 );
+CyberwallClock deviceClock(								// Часы
+    TIME_SYNC_INTERVAL,
+    TIME_SYNC_RANDOM,
+    TIME_ZONE,
+    TIME_RETRY_AFTER_ERR
+);
 Preferences 	preferences;							// Объект для работы с энергонезависимой памятью
 CyberwallBuzzer buzzer(BUZZER_PIN);						// Зуммер
 
@@ -172,10 +178,33 @@ void loop() {
 
 	mysql.processing(WiFi.status() == WL_CONNECTED);		// Открыть и поддерживать соединение с БД
 	bool _linkOk = (WiFi.status() == WL_CONNECTED) && mysql.isConnected();
-	timeProcessing(_linkOk);							// Вычисление и синхронизация с БД времени
-	tftProcessing(timeGetUnixTime(), amount);			// TFT дисплей
-	rfidProcessing();									// RFID считыватель
-	buzzer.processing();								// Зуммер
+
+	// Синхронизация времени с MySQL
+	if (_linkOk && deviceClock.needsSync()) {
+		// Есть связь и требуется синхронизация
+		uint32_t _newTimeUtc = 0;
+		CyberwallMySQLError _errCode = mysql.getTime(_newTimeUtc);
+		if (_errCode == CyberwallMySQLError::NO_ERROR
+			&& deviceClock.sync(_newTimeUtc)) {
+			// Успешная синхронизация
+			PRINTL2("Успешная синхронизация времени: ", _newTimeUtc);
+		}
+		else {
+			// Ошибка синхронизации
+			deviceClock.syncFailed();
+			PRINT("Ошибка синхронизации времени: ");
+			if (_errCode != CyberwallMySQLError::NO_ERROR) {
+				cyberwallMysqlPrintErrCode(_errCode);
+			}
+			else {
+				PRINTL("Полученное время равно нулю или другая ошибка.");
+			}
+		}
+	}
+	
+	tftProcessing(deviceClock.getLocalTime(), amount);		// TFT дисплей
+	rfidProcessing();										// RFID считыватель
+	buzzer.processing();									// Зуммер
 
 	// Обработка пропажи и появления связи (переход на главный экран после запуска осуществляется здесь) ===========================================================
 
@@ -200,7 +229,7 @@ void loop() {
 	if (_linkOk) {
 		// Есть связь
 		RfidError _rfidError = RfidError::NO_ERROR;
-		MySQLError _mysqlError = MySQLError::NO_ERROR;
+		CyberwallMySQLError _mysqlError = CyberwallMySQLError::NO_ERROR;
 		char _keyPressed = NO_KEY;
 
 		switch (state) {
@@ -245,14 +274,14 @@ void loop() {
 			cyberwallMysqlPrintErrCode(_mysqlError);
 			resetInactiveTimer = true;
 			switch (_mysqlError) {
-			case MySQLError::NO_ERROR:
+			case CyberwallMySQLError::NO_ERROR:
 				// Успешное чтение
 				tftSetScreen(TftScreen::ReadOk{});
 				state = State::WAIT_SELECT_ACTION;
 				buzzer.play(BUZZER_SUCCESS_MINOR);
 				PRINTL("state: GET_SENDER_DATA -> WAIT_SELECT_ACTION");
 				break;
-			case MySQLError::SENDER_NOT_FOUND:
+			case CyberwallMySQLError::SENDER_NOT_FOUND:
 				// Пользователь не найден в БД
 				tftSetScreen(TftScreen::ErrUserNotFound{});
 				state = State::SHOW_RESULT;
@@ -367,22 +396,22 @@ void loop() {
 			cyberwallMysqlPrintErrCode(_mysqlError);
 			resetInactiveTimer = true;
 			switch (_mysqlError) {
-			case MySQLError::NO_ERROR:
+			case CyberwallMySQLError::NO_ERROR:
 				// Успешный перевод
 				tftSetScreen(TftScreen::TransSuccess{});
 				state = State::SHOW_RESULT;
 				buzzer.play(BUZZER_SUCCESS_MAJOR);
 				PRINTL("state: TRANSFER_BALANCE -> SHOW_RESULT");
 				break;
-			case MySQLError::SENDER_NOT_FOUND:
-			case MySQLError::RECEIVER_NOT_FOUND:
+			case CyberwallMySQLError::SENDER_NOT_FOUND:
+			case CyberwallMySQLError::RECEIVER_NOT_FOUND:
 				// Отправитель или получатель не найден в БД
 				tftSetScreen(TftScreen::ErrUserNotFound{});
 				state = State::SHOW_RESULT;
 				buzzer.play(BUZZER_ERROR_MAJOR);
 				PRINTL("state: TRANSFER_BALANCE -> SHOW_RESULT");
 				break;
-			case MySQLError::ZERO_DENY:
+			case CyberwallMySQLError::ZERO_DENY:
 				// Недостаточно средств
 				amount = 0;		// Подготовка к переходу к прошлому экрану - на нем не должна отобразится прошлая сумма
 				tftSetScreen(TftScreen::ErrTransZero{});
@@ -390,7 +419,7 @@ void loop() {
 				buzzer.play(BUZZER_ERROR_MINOR);
 				PRINTL("state: TRANSFER_BALANCE -> SHOW_RESULT");
 				break;
-			case MySQLError::RECEIVER_OVERFLOW:
+			case CyberwallMySQLError::RECEIVER_OVERFLOW:
 				// В получателя столько не влезет (INT32 переполнится)
 				amount = 0;		// Подготовка к переходу к прошлому экрану - на нем не должна отобразится прошлая сумма
 				tftSetScreen(TftScreen::ErrTransOverflow{});

@@ -2,92 +2,131 @@
 // Работа с часами и временем //
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+#ifndef CyberwallTime_h
+#define CyberwallTime_h
+
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // БИБЛИОТЕКИ //
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-#include "CyberwallMySQL.h"									// Для вызова mysqlGetTime
-#include "TerminalSettings.h"								// Для обращения к настройке частоты синхронизации
+#include <Arduino.h>
 #include <SimpleSerialPrint.h>								// Для вывода диагностики
 
-uint32_t 	timeServer 				= 0;					// Время полученное с сервера в момент последней синхронизации
-uint32_t 	timeSyncMillis 			= 0;					// Локальное время с запуска (результат millis) в момент последней синхронизации
-uint32_t 	timeSyncInterval 		= TIME_SYNC_INTERVAL;	// Интервал обновления в мс, после первой синхронизации увеличивается на случайную величину от 0 до TIME_SYNC_RANDOM во избежании множества одновременных запросов к БД
-bool 		timeSyncFailReported 	= false;				// Сообщение о неудачной синхронизации уже было выведено в Serial
-bool 		timeInitialized 		= false;				// После запуска устройства первоначальная синхронизация выполнена
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// КЛАСС //
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-// Работа часов, вызывать каждый цикл
-// isMysqlConnected - наличие связи с БД для синхронизации
-void timeProcessing(bool isMysqlConnected) {
-    if ((millis()-timeSyncMillis >= timeSyncInterval) || !timeInitialized) {
-		// С момента прошлой синхронизации прошло более TIME_SYNC_INTERVAL, либо это первоначальная синхронизация после запуска устройства
-		if (isMysqlConnected) {
-			uint32_t _newTimeFromServer;									// Время полученное от сервера
-			MySQLError _errCode = mysqlGetTime(_newTimeFromServer);			// Получить время с сервера
-			if (_errCode == MySQLError::NO_ERROR) {
-				// Время успешно получено
-				PRINTL2("timeProcessing: успешная синхронизация времени с БД: ", _newTimeFromServer);
-				timeServer = _newTimeFromServer;
-				timeSyncMillis = millis();
-				timeSyncFailReported = false;
-				if (!timeInitialized) {
-					// Это первая синхронизация после запуска устройства
-					timeInitialized = true;
-					timeSyncInterval = timeSyncInterval + random(0,TIME_SYNC_RANDOM);
-					PRINTL2("timeProcessing: установлен интервал синхронизации времени с БД (мс): ", timeSyncInterval);
-				}
-			}
-			else {
-				// Ошибка при получении времени - в следующий цикл попытаться снова
-				if (!timeSyncFailReported) {
-					// Сообщение об ошибке еще не выводилось
-					PRINT("timeProcessing: ошибка синхронизации времени с БД, новая попытка каждый цикл. ");
-					cyberwallMysqlPrintErrCode(_errCode);
-					timeSyncFailReported = true;
-				}
-			}
-		}
-		else {
-			// Требуется синхронизация, но нет связи с БД
-			if (!timeSyncFailReported) {
-				// Сообщение об ошибке еще не выводилось
-				PRINT("timeProcessing: требуется синхронизация времени, но нет связи с БД.");
-				timeSyncFailReported = true;
-			}
-		}
+class CyberwallClock
+{
+private:
+
+	const uint32_t baseSyncIntervalMs;  	// Базовый интервал синхронизации
+    const uint32_t randomSyncMs;        	// Добавочный к базовой случайный интервал
+    const int8_t timeZone;         			// Смещение локального времени от UTC (количество часов)
+    const uint32_t retryIntervalMs;     	// Интервал повторов после ошибки синхронизации
+
+    uint32_t syncIntervalMs;            	// Фактический интервал после рандомизации
+    uint32_t lastServerUnixTime = 0;    	// UTC Unix timestamp в момент синхронизации
+    uint32_t lastSyncMillis = 0;        	// millis() в момент синхронизации
+    uint32_t lastFailedAttemptMillis = 0;	// millis() в момент ошибки синхронизации
+    bool initialized = false;				// После запуска устройства первоначальная синхронизация выполнена
+    bool waitingForRetry = false;			// Идет ожидание повтора после ошибки синхронизации
+
+public:
+
+	//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+	// Конструктор
+	CyberwallClock(
+		uint32_t syncIntervalMs,
+    	uint32_t randomExtraMs,
+		int8_t timeZone,
+        uint32_t retryAfterErrorMs = 5000
+	) :
+		baseSyncIntervalMs(syncIntervalMs),
+		randomSyncMs(randomExtraMs),
+		timeZone(timeZone),
+		retryIntervalMs(retryAfterErrorMs),
+		syncIntervalMs(syncIntervalMs) {
     }
-}
 
-// Получить текущее время в формате unix timestamp c учетом часового пояса
-// Возвращает время на момент вызова функции, с учетом периодических синхронизаций с сервером, учитывает TIME_ZONE
-// Если возвращает 0 - время еще ни разу не было синхронизировано
-uint32_t timeGetUnixTime() {
-	if (timeInitialized) {
-		// Время валидно
-		// Текущее время = время сервера при синхронизации + время прошедшее с последней синхронизации 
-		// (время прошедшее с последней синхронизации это текущее состояние millis - millis в момент синхронизации)
-		// Деление на 1000 для перевода из мс в секунды
-		uint32_t _timestamp = timeServer + (millis() - timeSyncMillis) / 1000;
-		_timestamp += TIME_ZONE * 3600;	// Учесть часовой пояс
-		return _timestamp;
-	}
-	else {
-		// Время пока неизвестно
-		return 0;
-	}
-}
+	//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+	// Требуется ли синхронизация
+	// True если настало время обратиться к внешнему источнику времени (либо немедленно после запуска когда время еще неизвестно)
+    // После ошибки синхронизации возвращает true только через retryIntervalMs
+    bool needsSync() const {
+        const uint32_t _now = millis();
 
-// Получить текущее время: часы и минуты. С учетом периодических синхронизаций с сервером
-// void timeGetHoursMinutes(uint8_t& hours, uint8_t& minutes) {
-// 	uint32_t totalMinutes = timeGetUnixTime() / 60;
-//     minutes = totalMinutes % 60;
-// 	int8_t _hours = (totalMinutes / 60) % 24;
-// 	if (_hours + TIME_ZONE < 0) {
-// 		// Часовой пояс отрицательный, время после корректировки станет отрицательным
-// 		hours = 24 + _hours + TIME_ZONE;
-// 	}
-// 	else {
-// 		// Время не станет отрицательным после корректировки часовым поясом
-//     	hours = _hours + TIME_ZONE;
-// 	}
-// }
+        if (waitingForRetry &&
+            static_cast<uint32_t>(_now - lastFailedAttemptMillis) < retryIntervalMs) {
+            return false;
+        }
+
+        return !initialized ||
+               static_cast<uint32_t>(_now - lastSyncMillis) >= syncIntervalMs;
+    }
+
+	//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+	// Сохранить полученный от внешнего источника UTC Unix timestamp.
+    // Возвращает false, если источник передал 0 (неизвестное время).
+    bool sync(uint32_t unixTimeUtc) {
+        if (unixTimeUtc == 0) {
+            return false;
+        }
+
+        lastServerUnixTime = unixTimeUtc;
+        lastSyncMillis = millis();
+        waitingForRetry = false;
+
+        if (!initialized) {
+            initialized = true;
+            // Рандомизация интервала после первой успешной синхронизации
+            if (randomSyncMs != 0) {
+                syncIntervalMs = baseSyncIntervalMs +
+                                 static_cast<uint32_t>(random(static_cast<long>(randomSyncMs)));
+            }
+			PRINTL2("timeSync: установлен интервал синхронизации времени (мс): ", syncIntervalMs);
+        }
+
+        return true;
+    }
+
+	//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+	// Отметить неудачную попытку: следующие попытки ограничиваются retryIntervalMs.
+    void syncFailed() {
+        lastFailedAttemptMillis = millis();
+        waitingForRetry = true;
+    }
+
+	//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+	bool isInitialized() const {
+        return initialized;
+    }
+
+	//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+	// Unix timestamp в UTC без часового пояса. 0 если время ещё неизвестно.
+    uint32_t getUnixTime() const {
+        if (!initialized) {
+            return 0;
+        }
+        return lastServerUnixTime +
+               static_cast<uint32_t>(millis() - lastSyncMillis) / 1000;
+    }
+
+	//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // Смещённый timestamp (локальное время с учетом часового пояса). 0 если время ещё неизвестно.
+    uint32_t getLocalTime() const {
+        if (!initialized) {
+            return 0;
+        }
+
+        const int64_t _localTime = static_cast<int64_t>(getUnixTime()) +
+        						static_cast<int64_t>(timeZone) * 3600;
+        if (_localTime <= 0 || _localTime > UINT32_MAX) {
+            return 0;
+        }
+        return static_cast<uint32_t>(_localTime);
+    }
+
+};
+
+#endif // CyberwallTime_h
