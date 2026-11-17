@@ -314,7 +314,7 @@ class CyberwallMySQL
 					else {
 						// Значение баланса не пустое
 						char* _endPtr;
-						int64_t _int64value = strtol(_strBalance, &_endPtr, 10);    // Конвертация в long, в endPtr попадает место где остановился
+						int64_t _int64value = strtoll(_strBalance, &_endPtr, 10);    // Конвертация в long, в endPtr попадает место где остановился
 						if (*_endPtr != '\0') {
 							// Значение баланса не является числом
 							ESP32_MYSQL_DISPLAY1("mysqlReadBalanceAndName: БД вернула значение баланса, не являющееся числом: ",_strBalance);
@@ -410,7 +410,7 @@ class CyberwallMySQL
 					else {
 						// Значение не пустое
 						char* _endPtr;
-						uint8_t _errCodeFromMySql = strtol(_strErrCodeFromMySql, &_endPtr, 10);    // Конвертация в uint8, в endPtr попадает место где остановился
+						long _errCodeFromMySql = strtol(_strErrCodeFromMySql, &_endPtr, 10);    // Конвертация в uint8, в endPtr попадает место где остановился
 						if (*_endPtr != '\0') {
 							// Значение не является числом
 							ESP32_MYSQL_DISPLAY1("mysqlTransferBalance: процедура выполнена успешно, но вернула не цифровое значение. ",_strErrCodeFromMySql);
