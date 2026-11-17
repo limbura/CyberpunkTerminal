@@ -194,8 +194,8 @@ void loop() {
 	if (_linkOk && deviceClock.needsSync()) {
 		// Есть связь и требуется синхронизация
 		uint32_t _newTimeUtc = 0;
-		CyberwallMySQLError _errCode = mysql.getTime(_newTimeUtc);
-		if (_errCode == CyberwallMySQLError::NO_ERROR
+		CyberwallMySQL::Error _errCode = mysql.getTime(_newTimeUtc);
+		if (_errCode == CyberwallMySQL::Error::NO_ERROR
 			&& deviceClock.sync(_newTimeUtc)) {
 			// Успешная синхронизация
 			PRINTL2("Успешная синхронизация времени: ", _newTimeUtc);
@@ -204,8 +204,8 @@ void loop() {
 			// Ошибка синхронизации
 			deviceClock.syncFailed();
 			PRINT("Ошибка синхронизации времени: ");
-			if (_errCode != CyberwallMySQLError::NO_ERROR) {
-				cyberwallMysqlPrintErrCode(_errCode);
+			if (_errCode != CyberwallMySQL::Error::NO_ERROR) {
+				CyberwallMySQL::printErrCode(_errCode);
 			}
 			else {
 				PRINTL("Полученное время равно нулю или другая ошибка.");
@@ -240,7 +240,7 @@ void loop() {
 	if (_linkOk) {
 		// Есть связь
 		CyberwallRFID::Error _rfidError = CyberwallRFID::Error::NO_ERROR;
-		CyberwallMySQLError _mysqlError = CyberwallMySQLError::NO_ERROR;
+		CyberwallMySQL::Error _mysqlError = CyberwallMySQL::Error::NO_ERROR;
 		char _keyPressed = NO_KEY;
 
 		switch (state) {
@@ -282,17 +282,17 @@ void loop() {
 		// Получение данных по карте из БД -------------------------------------------------------------------------------------------------------------------------
 		case State::GET_SENDER_DATA:
 			_mysqlError = mysql.readBalanceAndName(senderCardId, vostokMode, balance, name);
-			cyberwallMysqlPrintErrCode(_mysqlError);
+			CyberwallMySQL::printErrCode(_mysqlError);
 			resetInactiveTimer = true;
 			switch (_mysqlError) {
-			case CyberwallMySQLError::NO_ERROR:
+			case CyberwallMySQL::Error::NO_ERROR:
 				// Успешное чтение
 				tftSetScreen(TftScreen::ReadOk{});
 				state = State::WAIT_SELECT_ACTION;
 				buzzer.play(BUZZER_SUCCESS_MINOR);
 				PRINTL("state: GET_SENDER_DATA -> WAIT_SELECT_ACTION");
 				break;
-			case CyberwallMySQLError::SENDER_NOT_FOUND:
+			case CyberwallMySQL::Error::SENDER_NOT_FOUND:
 				// Пользователь не найден в БД
 				tftSetScreen(TftScreen::ErrUserNotFound{});
 				state = State::SHOW_RESULT;
@@ -404,25 +404,25 @@ void loop() {
 		// Выполнение перевода -------------------------------------------------------------------------------------------------------------------------------------
 		case State::TRANSFER_BALANCE:
 			_mysqlError = mysql.transferBalance(senderCardId, receiverCardId, amount, vostokMode);
-			cyberwallMysqlPrintErrCode(_mysqlError);
+			CyberwallMySQL::printErrCode(_mysqlError);
 			resetInactiveTimer = true;
 			switch (_mysqlError) {
-			case CyberwallMySQLError::NO_ERROR:
+			case CyberwallMySQL::Error::NO_ERROR:
 				// Успешный перевод
 				tftSetScreen(TftScreen::TransSuccess{});
 				state = State::SHOW_RESULT;
 				buzzer.play(BUZZER_SUCCESS_MAJOR);
 				PRINTL("state: TRANSFER_BALANCE -> SHOW_RESULT");
 				break;
-			case CyberwallMySQLError::SENDER_NOT_FOUND:
-			case CyberwallMySQLError::RECEIVER_NOT_FOUND:
+			case CyberwallMySQL::Error::SENDER_NOT_FOUND:
+			case CyberwallMySQL::Error::RECEIVER_NOT_FOUND:
 				// Отправитель или получатель не найден в БД
 				tftSetScreen(TftScreen::ErrUserNotFound{});
 				state = State::SHOW_RESULT;
 				buzzer.play(BUZZER_ERROR_MAJOR);
 				PRINTL("state: TRANSFER_BALANCE -> SHOW_RESULT");
 				break;
-			case CyberwallMySQLError::ZERO_DENY:
+			case CyberwallMySQL::Error::ZERO_DENY:
 				// Недостаточно средств
 				amount = 0;		// Подготовка к переходу к прошлому экрану - на нем не должна отобразится прошлая сумма
 				tftSetScreen(TftScreen::ErrTransZero{});
@@ -430,7 +430,7 @@ void loop() {
 				buzzer.play(BUZZER_ERROR_MINOR);
 				PRINTL("state: TRANSFER_BALANCE -> SHOW_RESULT");
 				break;
-			case CyberwallMySQLError::RECEIVER_OVERFLOW:
+			case CyberwallMySQL::Error::RECEIVER_OVERFLOW:
 				// В получателя столько не влезет (INT32 переполнится)
 				amount = 0;		// Подготовка к переходу к прошлому экрану - на нем не должна отобразится прошлая сумма
 				tftSetScreen(TftScreen::ErrTransOverflow{});

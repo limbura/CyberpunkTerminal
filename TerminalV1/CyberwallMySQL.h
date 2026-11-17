@@ -18,71 +18,7 @@
 
 #include <Arduino.h>
 #include <SimpleSerialPrint.h>
-#include <ESP32_MySQL_Eres.h>			// MySQL - локальный форк т.к. в библиотеки делал правки
-
-//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-// ОБЪЯВЛЕНИЯ //
-//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-// Конфигурация БД - имя БД, таблиц и столбцов
-struct MySQLDbConfig {
-	const char* const DB_NAME;			// Название БД
-	const char* const TABLE_BALANCE;	// Название таблицы баланса
-	const char* const COL_CARD_ID;		// Название колонки в БД card id
-	const char* const COL_ID;			// Название колонки в БД ID
-	const char* const COL_MONEY;		// Название колонки в БД Деньги
-	const char* const COL_LOSA;			// Название колонки в БД Соц рейтинг
-	const char* const COL_NAME;			// Название колонки в БД Имя пользователя
-};
-
-// Коды ошибок, возвращаемых методами
-enum class CyberwallMySQLError : uint8_t {
-    NO_ERROR				= 0,		// Метод выполнен успешно
-    SENDER_NOT_FOUND		= 1,		// Пользователя (или отправителя платежа) с указанным cardId нет в БД
-	RECEIVER_NOT_FOUND		= 2,		// Пользователя получателя платежа с указанным cardId нет в БД
-	ZERO_DENY				= 3,		// Недостаточно средств. Исполнение приведет к снижению баланса ниже нуля - операция не выполнена
-	RECEIVER_OVERFLOW		= 4,		// Переполнение INT32 в БД. Исполнение приведет к выход значения за пределы переменной - операция не выполнена
-    NOT_CONNECTED			= 5,		// Ошибка при подключении к БД
-    QUERY_ERROR				= 6,    	// Ошибка при выполнении запроса к БД (БД вернула Error в ответ на запрос, подробнее в логах при высоком уровне дебага MySQL библиотеки)
-    INCORRECT_DATA			= 7			// Формат полученных от БД данных отличается от ожидаемого
-};
-
-//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-// ФУКЦИИ //
-//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-// Выводит в Serial код ошибки CyberwallMySQLError
-void cyberwallMysqlPrintErrCode(CyberwallMySQLError errCode) {
-    switch (errCode)
-    {
-    case CyberwallMySQLError::NO_ERROR:
-        ESP32_MYSQL_DISPLAY("CyberwallMySQLError: NO_ERROR: Нет ошибок, успешное выполнение.");
-        break;
-    case CyberwallMySQLError::SENDER_NOT_FOUND:
-        ESP32_MYSQL_DISPLAY("MySQLError: SENDER_NOT_FOUND: Пользователя (или отправителя платежа) с указанным cardId нет в БД.");
-        break;
-    case CyberwallMySQLError::RECEIVER_NOT_FOUND:
-        ESP32_MYSQL_DISPLAY("MySQLError: RECEIVER_NOT_FOUND: Пользователя получателя платежа с указанным cardId нет в БД.");
-        break;
-    case CyberwallMySQLError::ZERO_DENY:
-        ESP32_MYSQL_DISPLAY("MySQLError: ZERO_DENY: Недостаточно средств. Исполнение приведет к снижению баланса ниже нуля - операция не выполнена.");
-        break;
-    case CyberwallMySQLError::RECEIVER_OVERFLOW:
-        ESP32_MYSQL_DISPLAY("MySQLError: RECEIVER_OVERFLOW: Переполнение INT32 в БД. Исполнение приведет к выход значения за пределы переменной - операция не выполнена.");
-        break;
-    case CyberwallMySQLError::NOT_CONNECTED:
-        ESP32_MYSQL_DISPLAY("MySQLError: NOT_CONNECTED: Ошибка при подключении к БД.");
-        break;
-    case CyberwallMySQLError::QUERY_ERROR:
-        ESP32_MYSQL_DISPLAY("MySQLError: QUERY_ERROR: Ошибка при выполнении запроса к БД (БД вернула Error в ответ на запрос, подробнее в логах при высоком уровне дебага MySQL библиотеки).");
-        break;
-    case CyberwallMySQLError::INCORRECT_DATA:
-        ESP32_MYSQL_DISPLAY("MySQLError: INCORRECT_DATA: Формат полученных от БД данных отличается от ожидаемого.");
-        break;
-    default:
-        ESP32_MYSQL_DISPLAY("MySQLError: Неизвестный код ошибки.");;
-    }
-}
+#include <ESP32_MySQL_Eres.h>					// MySQL - локальный форк т.к. в библиотеки делал правки
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // КЛАСС //
@@ -90,6 +26,30 @@ void cyberwallMysqlPrintErrCode(CyberwallMySQLError errCode) {
 
 class CyberwallMySQL
 {
+	public:
+		// Конфигурация БД - имя БД, таблиц и столбцов
+		struct DbConfig {
+			const char* const DB_NAME;			// Название БД
+			const char* const TABLE_BALANCE;	// Название таблицы баланса
+			const char* const COL_CARD_ID;		// Название колонки в БД card id
+			const char* const COL_ID;			// Название колонки в БД ID
+			const char* const COL_MONEY;		// Название колонки в БД Деньги
+			const char* const COL_LOSA;			// Название колонки в БД Соц рейтинг
+			const char* const COL_NAME;			// Название колонки в БД Имя пользователя
+		};
+
+		// Коды ошибок, возвращаемых методами
+		enum class Error : uint8_t {
+			NO_ERROR				= 0,		// Метод выполнен успешно
+			SENDER_NOT_FOUND		= 1,		// Пользователя (или отправителя платежа) с указанным cardId нет в БД
+			RECEIVER_NOT_FOUND		= 2,		// Пользователя получателя платежа с указанным cardId нет в БД
+			ZERO_DENY				= 3,		// Недостаточно средств. Исполнение приведет к снижению баланса ниже нуля - операция не выполнена
+			RECEIVER_OVERFLOW		= 4,		// Переполнение INT32 в БД. Исполнение приведет к выход значения за пределы переменной - операция не выполнена
+			NOT_CONNECTED			= 5,		// Ошибка при подключении к БД
+			QUERY_ERROR				= 6,    	// Ошибка при выполнении запроса к БД (БД вернула Error в ответ на запрос, подробнее в логах при высоком уровне дебага MySQL библиотеки)
+			INCORRECT_DATA			= 7			// Формат полученных от БД данных отличается от ожидаемого
+		};
+
 	private:
 
 		// Объект для работы с MySQL
@@ -102,7 +62,7 @@ class CyberwallMySQL
 		char* const PASSW;
 
 		// Структура и имена полей БД
-		const MySQLDbConfig DB_CONFIG;
+		const DbConfig DB_CONFIG;
 
 		// Периодические попытки переподключения при неудаче
 		bool connFailReported = false;					// Информация о неудаче при подключении была выведена в Serial
@@ -142,7 +102,7 @@ class CyberwallMySQL
 			const uint16_t& port, 
 			char* user, 
 			char* passw, 
-			const MySQLDbConfig& config,
+			const DbConfig& config,
 			const uint32_t& reconnectInterval
 		) : 
 			connection(&networkClient),
@@ -152,6 +112,40 @@ class CyberwallMySQL
 			PASSW(passw),
 			DB_CONFIG(config),
 			RECONNECT_INTERVAL_MS(reconnectInterval) {
+		}
+
+		//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+		// Выводит в Serial код ошибки CyberwallMySQLError
+		static void printErrCode(Error errCode) {
+			switch (errCode)
+			{
+			case Error::NO_ERROR:
+				ESP32_MYSQL_DISPLAY("CyberwallMySQLError: NO_ERROR: Нет ошибок, успешное выполнение.");
+				break;
+			case Error::SENDER_NOT_FOUND:
+				ESP32_MYSQL_DISPLAY("CyberwallMySQLError: SENDER_NOT_FOUND: Пользователя (или отправителя платежа) с указанным cardId нет в БД.");
+				break;
+			case Error::RECEIVER_NOT_FOUND:
+				ESP32_MYSQL_DISPLAY("CyberwallMySQLError: RECEIVER_NOT_FOUND: Пользователя получателя платежа с указанным cardId нет в БД.");
+				break;
+			case Error::ZERO_DENY:
+				ESP32_MYSQL_DISPLAY("CyberwallMySQLError: ZERO_DENY: Недостаточно средств. Исполнение приведет к снижению баланса ниже нуля - операция не выполнена.");
+				break;
+			case Error::RECEIVER_OVERFLOW:
+				ESP32_MYSQL_DISPLAY("CyberwallMySQLError: RECEIVER_OVERFLOW: Переполнение INT32 в БД. Исполнение приведет к выход значения за пределы переменной - операция не выполнена.");
+				break;
+			case Error::NOT_CONNECTED:
+				ESP32_MYSQL_DISPLAY("CyberwallMySQLError: NOT_CONNECTED: Ошибка при подключении к БД.");
+				break;
+			case Error::QUERY_ERROR:
+				ESP32_MYSQL_DISPLAY("CyberwallMySQLError: QUERY_ERROR: Ошибка при выполнении запроса к БД (БД вернула Error в ответ на запрос, подробнее в логах при высоком уровне дебага MySQL библиотеки).");
+				break;
+			case Error::INCORRECT_DATA:
+				ESP32_MYSQL_DISPLAY("CyberwallMySQLError: INCORRECT_DATA: Формат полученных от БД данных отличается от ожидаемого.");
+				break;
+			default:
+				ESP32_MYSQL_DISPLAY("CyberwallMySQLError: Неизвестный код ошибки.");;
+			}
 		}
 
 		//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -208,10 +202,10 @@ class CyberwallMySQL
 
 		//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 		// Получает текущее время сервера MySQL в формате unix timestamp и записывает его в time
-		CyberwallMySQLError getTime(uint32_t& time) {
+		Error getTime(uint32_t& time) {
 
 			ESP32_MySQL_Query _mysqlQueryMem(&connection);    	        	// Создать экземпляр query
-			CyberwallMySQLError _errCode = CyberwallMySQLError::NO_ERROR;   // Инициализация возвращаемого кода ошибки функции
+			Error _errCode = Error::NO_ERROR;   							// Инициализация возвращаемого кода ошибки функции
 			time = 0;                                                   	// Инициализация возвращаемого значения
 
 			// Составить строку запроса
@@ -233,7 +227,7 @@ class CyberwallMySQL
 					if (_strTime == nullptr || _strTime[0] == '\0') {
 						// Значение пустое
 						ESP32_MYSQL_DISPLAY("mysqlGetTime: БД вернула пустое значение.");
-						_errCode = CyberwallMySQLError::INCORRECT_DATA;
+						_errCode = Error::INCORRECT_DATA;
 					}
 					else {
 						// Значение не пустое
@@ -242,13 +236,13 @@ class CyberwallMySQL
 						if (*_endPtr != '\0') {
 							// Значение не является числом
 							ESP32_MYSQL_DISPLAY1("mysqlGetTime: БД вернула значение, не являющееся числом: ",_strTime);
-							_errCode = CyberwallMySQLError::INCORRECT_DATA;
+							_errCode = Error::INCORRECT_DATA;
 						}
 						else {
 							// Значение является числом
 							time = (uint32_t)_time;
 							ESP32_MYSQL_DISPLAY1("mysqlGetTime: чтение успешно: ",time);
-							_errCode = CyberwallMySQLError::NO_ERROR;
+							_errCode = Error::NO_ERROR;
 						}
 					}
 					// Дочитать результат SELECT до конца чтобы данные не остались в буфере и не вышли в начале следующего запроса
@@ -264,13 +258,13 @@ class CyberwallMySQL
 				else {
 					// Данных нет
 					ESP32_MYSQL_DISPLAY("mysqlGetTime: в ответе нет значения.");
-					_errCode = CyberwallMySQLError::INCORRECT_DATA;
+					_errCode = Error::INCORRECT_DATA;
 				}
 			}
 			else {
 				// Ошибка при выполнении запроса
 				ESP32_MYSQL_DISPLAY("mysqlGetTime: ошибка выполнения запроса SELECT (ошибка _mysqlQueryMem.execute), код ош. см. debug сообщения ESP32_MySQL.");
-				_errCode = CyberwallMySQLError::QUERY_ERROR;
+				_errCode = Error::QUERY_ERROR;
 			}
 
 			return _errCode;
@@ -279,10 +273,10 @@ class CyberwallMySQL
 		//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 		// Читает баланс пользователя и его имя по указанному cardId и возвращает в balance и name
 		// Если sourceLosa = true, читает losa, иначе money
-		CyberwallMySQLError readBalanceAndName(uint64_t cardId, bool sourceLosa, int32_t& balance, String& name) {
+		Error readBalanceAndName(uint64_t cardId, bool sourceLosa, int32_t& balance, String& name) {
 
 			ESP32_MySQL_Query _mysqlQueryMem(&connection);    	        	// Создать экземпляр query
-			CyberwallMySQLError _errCode = CyberwallMySQLError::NO_ERROR;   // Инициализация возвращаемого кода ошибки функции
+			Error _errCode = Error::NO_ERROR;   							// Инициализация возвращаемого кода ошибки функции
 			balance = 0;                                                	// Инициализация возвращаемого значения
 			name = "";                                                  	// Инициализация возвращаемого значения
 
@@ -315,7 +309,7 @@ class CyberwallMySQL
 					if (_strBalance == nullptr || _strBalance[0] == '\0') {
 						// Значение баланса пустое
 						ESP32_MYSQL_DISPLAY("mysqlReadBalanceAndName: БД вернула пустое значение баланса.");
-						_errCode = CyberwallMySQLError::NO_ERROR;
+						_errCode = Error::NO_ERROR;
 					}
 					else {
 						// Значение баланса не пустое
@@ -324,14 +318,14 @@ class CyberwallMySQL
 						if (*_endPtr != '\0') {
 							// Значение баланса не является числом
 							ESP32_MYSQL_DISPLAY1("mysqlReadBalanceAndName: БД вернула значение баланса, не являющееся числом: ",_strBalance);
-							_errCode = CyberwallMySQLError::NO_ERROR;
+							_errCode = Error::NO_ERROR;
 						}
 						else {
 							// Значение баланса является числом, проверка что оно влезает в int32
 							if (_int64value < INT32_MIN || _int64value > INT32_MAX) {
 								// Значение вне диапазона
 								ESP32_MYSQL_DISPLAY1("mysqlReadBalanceAndName: БД вернула баланс вне диапазона int32: ",_strBalance);
-								_errCode = CyberwallMySQLError::NO_ERROR;
+								_errCode = Error::NO_ERROR;
 							}
 							else {
 								// Значение баланса в диапазоне
@@ -340,21 +334,21 @@ class CyberwallMySQL
 								if (_strName == nullptr) {
 									// Значение имени пустое
 									ESP32_MYSQL_DISPLAY("mysqlReadBalanceAndName: БД вернула NULL вместо имени.");
-									_errCode = CyberwallMySQLError::NO_ERROR;
+									_errCode = Error::NO_ERROR;
 								}
 								else {
 									// Значение имени не пустое
 									if (_strName[0] == '\0') {
 										// Имя не заполнено (пустая строка)
 										ESP32_MYSQL_DISPLAY("mysqlReadBalanceAndName: поле имени не заполнено.");
-										_errCode = CyberwallMySQLError::NO_ERROR;
+										_errCode = Error::NO_ERROR;
 									}
 									else {
 										name = String(_strName);
 									}
 									// Все проверки завершены, чтение успешно
 									ESP32_MYSQL_DISPLAY3("mysqlReadBalanceAndName: чтение успешно: ", name, " , ", balance);
-									_errCode = CyberwallMySQLError::NO_ERROR;
+									_errCode = Error::NO_ERROR;
 								}
 							}
 						}
@@ -372,13 +366,13 @@ class CyberwallMySQL
 				else {
 					// Данных нет
 					ESP32_MYSQL_DISPLAY("mysqlReadBalanceAndName: в ответе нет значения / SELECT не нашел ни одной строки.");
-					_errCode = CyberwallMySQLError::SENDER_NOT_FOUND;
+					_errCode = Error::SENDER_NOT_FOUND;
 				}
 			}
 			else {
 				// Ошибка при выполнении запроса
 				ESP32_MYSQL_DISPLAY("mysqlReadBalanceAndName: ошибка выполнения запроса SELECT (ошибка _mysqlQueryMem.execute), код ош. см. debug сообщения ESP32_MySQL.");
-				_errCode = CyberwallMySQLError::QUERY_ERROR;
+				_errCode = Error::QUERY_ERROR;
 			}
 
 			return _errCode;
@@ -387,10 +381,10 @@ class CyberwallMySQL
 		//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 		// Переводит amount баланса от пользователя с sorceCardId пользователю с receiverCardId
 		// Если sourceLosa = true, влияет на losa, иначе на money. Amount должно быть положительным. Если в результате баланс отправителя должен стать отрицательным, не выполняет перевод
-		CyberwallMySQLError transferBalance(uint64_t senderCardId, uint64_t receiverCardId, uint32_t amount, bool sourceLosa) {
+		Error transferBalance(uint64_t senderCardId, uint64_t receiverCardId, uint32_t amount, bool sourceLosa) {
 
 			ESP32_MySQL_Query _mysqlQueryMem(&connection);    	        	// Создать экземпляр query
-			CyberwallMySQLError _errCode = CyberwallMySQLError::NO_ERROR;   // Инициализация возвращаемого кода ошибки функции
+			Error _errCode = Error::NO_ERROR;   							// Инициализация возвращаемого кода ошибки функции
 
 			// Составить запрос
 			String _request = String("CALL ") + DB_CONFIG.DB_NAME + ".transferBalanceTerminal(" + senderCardId + ", " + receiverCardId + ", " + amount + ", " + sourceLosa + ");";
@@ -411,7 +405,7 @@ class CyberwallMySQL
 					if (_strErrCodeFromMySql == nullptr || _strErrCodeFromMySql[0] == '\0') {
 						// Значение пустое
 						ESP32_MYSQL_DISPLAY("mysqlTransferBalance: процедура выполнена успешно, но вернула пустое значение.");
-						_errCode = CyberwallMySQLError::NO_ERROR;
+						_errCode = Error::NO_ERROR;
 					}
 					else {
 						// Значение не пустое
@@ -420,12 +414,12 @@ class CyberwallMySQL
 						if (*_endPtr != '\0') {
 							// Значение не является числом
 							ESP32_MYSQL_DISPLAY1("mysqlTransferBalance: процедура выполнена успешно, но вернула не цифровое значение. ",_strErrCodeFromMySql);
-							_errCode = CyberwallMySQLError::NO_ERROR;
+							_errCode = Error::NO_ERROR;
 						}
 						else {
 							// Значение является числом
 							PRINTL("mysqlTransferBalance: процедура выполнена успешно.");
-							_errCode = (CyberwallMySQLError)_errCodeFromMySql;
+							_errCode = (Error)_errCodeFromMySql;
 						}
 					}
 					// Дочитать полученные данные до конца чтобы данные не остались в буфере и не вышли в начале следующего запроса
@@ -441,7 +435,7 @@ class CyberwallMySQL
 				else {
 					// Данных нет
 					ESP32_MYSQL_DISPLAY("mysqlTransferBalance: процедура выполнена успешно, но ничего не вернула.");
-					_errCode = CyberwallMySQLError::NO_ERROR;
+					_errCode = Error::NO_ERROR;
 				}
 				// Очистить служебные OK-пакеты после CALL
 				_mysqlQueryMem.clear_ok_packet();
@@ -449,72 +443,14 @@ class CyberwallMySQL
 			else {
 				// Ошибка при выполнении запроса
 				ESP32_MYSQL_DISPLAY("mysqlTransferBalance: ошибка выполнения процедуры (ошибка _mysqlQueryMem.execute), код ош. см. debug сообщения ESP32_MySQL.");
-				_errCode = CyberwallMySQLError::QUERY_ERROR;
+				_errCode = Error::QUERY_ERROR;
 			}
 
 			return _errCode;
 
 		}
 
-};	// Class
-
-//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-/* Изменеие баланса - не используется
-
-// Увеличивает или уменьшает баланс пользователю с указанным cardId на величину amount
-// Если amount отрицательное - уменьшает. Если sourceLosa = true, влияет на losa, иначе на money. Если уменьшение баланса сделает его отрицательным, оно не будет выполнено.
-MySQLError changeBalance(uint64_t cardId, int32_t amount, bool sourceLosa, ESP32_MySQL_Connection& mysqlConn, const MySQLDbConfig& MYSQL_DB_CONFIG) {
-
-    // Попытка прочитать баланс пользователя
-    int32_t _balance = 0;
-    MySQLError _readErr = mysqlReadBalance(cardId,sourceLosa,_balance,mysqlConn,MYSQL_DB_CONFIG);
-
-    // Обработка ошибок при чтении баланса
-    if (_readErr != MySQLError::NO_ERROR) {
-        // Есть ошибка
-        return _readErr;
-    }
-    else {
-        // Успешное чтение баланса, проверить не является ли запись попыткой уменьшить баланс ниже нуля
-        if ((_balance + amount) < 0) {
-            // При записи баланс станет меньше нуля
-            ESP32_MYSQL_DISPLAY("changeBalance: недостаточно средств, запись не выполнена.");
-            return MySQLError::ZERO_DENY;
-        }
-        else {
-            // При записи баланс не станет меньше нуля
-            ESP32_MySQL_Query _mysqlQueryMem(&mysqlConn);    	// Создать экземпляр query
-            if (mysqlConn.connected()) {
-                // Определить читать деньги или соц рейтинг
-                const char* _colBalance;
-                if (sourceLosa)
-                    _colBalance = MYSQL_DB_CONFIG.COL_LOSA;
-                else
-                    _colBalance = MYSQL_DB_CONFIG.COL_MONEY;
-                // Определить прибавлять или вычитать
-                // Составить запрос
-                String _request = String("UPDATE ") + MYSQL_DB_CONFIG.DB_NAME + "." + MYSQL_DB_CONFIG.TABLE_BALANCE + " SET " +
-                            _colBalance + " = " + _colBalance + " + " + amount + " WHERE " + MYSQL_DB_CONFIG.COL_CARD_ID + " = " + cardId + ";";
-                ESP32_MYSQL_DISPLAY(_request);
-                // Выполнить запрос
-                if ( !_mysqlQueryMem.execute(_request.c_str()) ) {
-                    ESP32_MYSQL_DISPLAY("changeBalance: ошибка записи.");
-                    return MySQLError::QUERY_ERROR;
-                }
-                else {
-                    ESP32_MYSQL_DISPLAY("changeBalance: запись успешна.");
-                    return MySQLError::NO_ERROR;
-                }
-            }
-            else {
-                ESP32_MYSQL_DISPLAY("changeBalance: ошибка при подключении к БД.");
-                return MySQLError::NOT_CONNECTED;
-            }
-        }
-    }
-}
-
-*/
+};
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 #endif // CyberwallMySQL_h

@@ -41,7 +41,7 @@ char 				MYSQL_PASSW[]				= "term1n0l";			// MySQL user login password
 const uint32_t		MYSQL_RECONNECT_INTERVAL	= 2 * 1000;				// Время между попытками переподключения к БД при ошибке установления соединения (N сек * 1000)
 
 // Конфигурация БД - имя БД, таблиц и столбцов
-const MySQLDbConfig MYSQL_DB_CONFIG{
+const CyberwallMySQL::DbConfig MYSQL_DB_CONFIG{
 	"cyberwall",														// DB_NAME
 	"main",																// TABLE_BALANCE
 	"card_id",															// COL_CARD_ID;
