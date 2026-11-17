@@ -12,6 +12,7 @@
 #include <CyberwallBuzzer.h>											// Зуммер
 #include <CyberwallMySQL.h>												// Cyberwall БД
 #include <CyberwallRFID.h>												// RFID
+#include "TerminalSecrets.h"											// Пароли (не хранится на github)
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // ОБЪЯВЛЕНИЯ //
@@ -26,7 +27,7 @@ const uint32_t		WATCHDOG_TIME				= 10 * 1000;			// Время вотчдог д�
 // Wifi ------------------------------------------------------------------------------------------------------------------------------------------------------------
 
 const char 			WIFI_SSID[]					= "SpiritusSancti1";	// network SSID (name)
-const char			WIFI_PASSW[]				= "blackjack";			// network password
+const char			WIFI_PASSW[]				= SECRET_WIFI_PASSW;	// network password (в TerminalSecrets.h который не хранится на github)
 const char 			WIFI_HOSTNAME[]				= "Terminal";			// network hostname
 
 // MySQL -----------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -36,7 +37,7 @@ const IPAddress 	MYSQL_SERVER_IP				(192, 168, 1, 120);		//(188, 134, 70, 190);	
 const uint16_t 		MYSQL_SERVER_PORT			= 3306;    				// MySQL server port (default : 3306)
 
 char 				MYSQL_USER[]				= "terminal";			// MySQL user login username
-char 				MYSQL_PASSW[]				= "term1n0l";			// MySQL user login password
+char 				MYSQL_PASSW[]				= SECRET_MYSQL_PASSW;	// MySQL user login password (в TerminalSecrets.h который не хранится на github)
 
 const uint32_t		MYSQL_RECONNECT_INTERVAL	= 2 * 1000;				// Время между попытками переподключения к БД при ошибке установления соединения (N сек * 1000)
 
