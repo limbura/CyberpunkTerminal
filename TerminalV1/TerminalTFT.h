@@ -59,6 +59,7 @@ namespace TftScreen {
 	struct ErrTransZero {};								// Ошибка при переводе "недостаточно средств"
 	struct ErrTransOverflow {};							// Ошибка при переводе "переполнение получателя"
 	struct ErrReadCardIdEmpty {};						// Ошибка чтения карты - у карты cardId = 0
+	struct ErrTransResultUnknown {};					// Ошибка при переводе, неизвестно выполнился ли перевод или нет
 }
 
 // Экраны меню для переменной tftActualScreen
@@ -79,7 +80,8 @@ enum class TftActualScreen: uint8_t {
 	TEST,
 	ERR_TRANS_ZERO,
 	ERR_TRANS_OVERFLOW,
-	ERR_READ_CARD_ID_EMPTY
+	ERR_READ_CARD_ID_EMPTY,
+	ERR_TRANS_RESULT_UNKNOWN
 };
 
 TftActualScreen tftActualScreen 
@@ -837,6 +839,22 @@ void tftSetScreen(const TftScreen::ErrReadCardIdEmpty& screen) {
 		"НЕ ЗАПИСАН",
 		"СООБЩИ",
 		"МАСТЕРУ"
+	);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+// Переход на экран, принимает тип экрана и необходимые аргументы для наличии
+// Пример вызова: tftSetScreen(TftScreen::Balance{name,balance}); или tftSetScreen(TftScreen::Connecting{});
+void tftSetScreen(const TftScreen::ErrTransResultUnknown& screen) {
+	tftActualScreen = TftActualScreen::ERR_TRANS_RESULT_UNKNOWN;
+	tftClearScreen(TFT_COLOR_BACK_ERROR,TFT_COLOR_TEXT_ERROR);
+	tftPrintLines(TftPrintLinesOptions{},
+		"ОШИБ. СВЯЗИ",
+		"ПЕРЕВОД МОГ",
+		"ПРОИЗОЙТИ",
+		"ПРОВЕРЬТЕ",
+		"БАЛАНСЫ"
 	);
 }
 

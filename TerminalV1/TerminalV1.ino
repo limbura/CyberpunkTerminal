@@ -301,7 +301,7 @@ void loop() {
 				break;
 			default:
 				// Любая другая ошибка
-				tftSetScreen(TftScreen::ErrOperation{""});
+				tftSetScreen(TftScreen::ErrOperation{String((uint8_t)(_mysqlError))});
 				state = State::SHOW_RESULT;
 				buzzer.play(BUZZER_ERROR_MAJOR);
 				PRINTL("state: GET_SENDER_DATA -> SHOW_RESULT");
@@ -438,9 +438,17 @@ void loop() {
 				buzzer.play(BUZZER_ERROR_MAJOR);
 				PRINTL("state: TRANSFER_BALANCE -> SHOW_RESULT");
 				break;
+			case CyberwallMySQL::Error::INCORRECT_DATA:
+			case CyberwallMySQL::Error::QUERY_ERROR:
+				// Ошибка при выполнении запроса - неизвестно был ли выполнен перевод и какой его результат
+				tftSetScreen(TftScreen::ErrTransResultUnknown{});
+				state = State::SHOW_RESULT;
+				buzzer.play(BUZZER_ERROR_MAJOR);
+				PRINTL("state: TRANSFER_BALANCE -> SHOW_RESULT");
+				break;
 			default:
 				// Любая другая ошибка
-				tftSetScreen(TftScreen::ErrOperation{""});
+				tftSetScreen(TftScreen::ErrOperation{String((uint8_t)(_mysqlError))});
 				state = State::SHOW_RESULT;
 				buzzer.play(BUZZER_ERROR_MAJOR);
 				PRINTL("state: TRANSFER_BALANCE -> SHOW_RESULT");
