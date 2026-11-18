@@ -169,14 +169,14 @@ void setup() {
 	WiFi.setHostname(WIFI_HOSTNAME);							// Задать имя устройства в сети
 	WiFi.onEvent(wifiEvent);									// Назначение обработчика для событий WiFi
 	ESP32_MYSQL_DISPLAY1("Подключение WiFi к", WIFI_SSID);
-	tftSetScreen(TftScreen::Connecting{});
+	tftSetScreen(TftScreen::ConnectingNetwork{});
 	WiFi.begin(WIFI_SSID, WIFI_PASSW);
 	while (WiFi.status() != WL_CONNECTED) {
 		delay(500);
 		ESP32_MYSQL_DISPLAY0(".");
 	}
 	ESP32_MYSQL_DISPLAY1(" Подключено к WiFi. IP:", WiFi.localIP());
-	tftSetScreen(TftScreen::ErrLink{});	// Экран ошибки связи с БД чтобы при отсутствии связи после запуска отображалась она
+	tftSetScreen(TftScreen::ConnectingMySQL{});
 	buzzer.play(BUZZER_SUCCESS_MAJOR);
 	PRINTL("======= Запуск завершен ======= ");
 }

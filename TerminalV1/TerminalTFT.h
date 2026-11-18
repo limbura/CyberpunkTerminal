@@ -37,7 +37,8 @@ namespace TftFontsParameters {
 
 // Экраны меню и требуемые им данные
 namespace TftScreen {
-	struct Connecting {};								// Подключение к WiFi / Ethernet (только при запуске)
+	struct ConnectingNetwork {};						// Подключение к WiFi / Ethernet (только при запуске)
+	struct ConnectingMySQL {};							// Подключение к БД (только при запуске)
 	struct Main {};										// Главный экран с временем
 	struct ReadOk {};									// Карты прочитана, выбор дальнейшего действия
 	struct ErrReadCard {};								// Ошибка чтения карты
@@ -64,7 +65,8 @@ namespace TftScreen {
 
 // Экраны меню для переменной tftActualScreen
 enum class TftActualScreen: uint8_t {
-    CONNECTING,											
+    CONNECTING_NETWORK,	
+	CONNECTING_MYSQL,										
     MAIN,												
     READ_OK,											
     ERR_READ_CARD,										
@@ -85,7 +87,7 @@ enum class TftActualScreen: uint8_t {
 };
 
 TftActualScreen tftActualScreen 
-	= TftActualScreen::CONNECTING;						// Открытый сейчас экран
+	= TftActualScreen::CONNECTING_NETWORK;				// Открытый сейчас экран
 
 // Параметры вызова функции tftPrintLines
 struct TftPrintLinesOptions {
@@ -492,12 +494,25 @@ void tftProcessing(uint32_t timeUnix, uint32_t transferAmount) {
 
 // Переход на экран, принимает тип экрана и необходимые аргументы для наличии
 // Пример вызова: tftSetScreen(TftScreen::Balance{name,balance}); или tftSetScreen(TftScreen::Connecting{});
-void tftSetScreen(const TftScreen::Connecting& screen) {
-	tftActualScreen = TftActualScreen::CONNECTING;
+void tftSetScreen(const TftScreen::ConnectingNetwork& screen) {
+	tftActualScreen = TftActualScreen::CONNECTING_NETWORK;
 	tftClearScreen();
 	tftPrintLines(TftPrintLinesOptions{},
 		"ПОДКЛЮЧЕНИЕ",
 		"К СЕТИ..."
+	);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+// Переход на экран, принимает тип экрана и необходимые аргументы для наличии
+// Пример вызова: tftSetScreen(TftScreen::Balance{name,balance}); или tftSetScreen(TftScreen::Connecting{});
+void tftSetScreen(const TftScreen::ConnectingMySQL& screen) {
+	tftActualScreen = TftActualScreen::CONNECTING_MYSQL;
+	tftClearScreen();
+	tftPrintLines(TftPrintLinesOptions{},
+		"ПОДКЛЮЧЕНИЕ",
+		"К БД..."
 	);
 }
 
