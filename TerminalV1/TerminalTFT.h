@@ -868,8 +868,7 @@ void tftSetScreen(const TftScreen::ErrTransResultUnknown& screen) {
 		"ОШИБ. СВЯЗИ",
 		"ПЕРЕВОД МОГ",
 		"ПРОИЗОЙТИ",
-		"ПРОВЕРЬТЕ",
-		"БАЛАНСЫ"
+		"СВЕРЬ СЧЕТА"
 	);
 }
 
